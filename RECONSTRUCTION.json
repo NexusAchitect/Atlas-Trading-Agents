@@ -1,0 +1,14 @@
+{
+  "name": "atlas-trading",
+  "version": "0.1.1",
+  "reconstructed_on": "2026-11-30",
+  "source": "Code recorded in this conversation, rebuilt and revalidated",
+  "original_commit_recovered": false,
+  "original_commit_reference_only": "fdbdb33",
+  "backend_tests_passed": 39,
+  "browser_journeys_passed": 1,
+  "live_enabled": false,
+  "paper_enabled": false,
+  "simulation_only": true,
+  "github_remote": "https://github.com/NexusAchitect/Atlas-Trading-Agents.git"
+}
