@@ -139,7 +139,8 @@ nav {
   flex-direction: column;
   gap: 6px;
 }
-nav button {
+nav button,
+nav a {
   border: 0;
   display: flex;
   gap: 12px;
@@ -149,8 +150,10 @@ nav button {
   color: var(--muted);
   background: transparent;
   text-align: left;
+  text-decoration: none;
 }
-nav button.active {
+nav button.active,
+nav a.active {
   color: var(--green);
   background: #18352c;
 }
@@ -588,7 +591,8 @@ footer {
   background: #fff4df;
   color: #805927;
 }
-.light nav button.active {
+.light nav button.active,
+.light nav a.active {
   background: #dcf7ea;
   color: #126d48;
 }
@@ -639,7 +643,8 @@ footer {
     flex-direction: row;
     overflow: auto;
   }
-  nav button {
+  nav button,
+  nav a {
     white-space: nowrap;
     font-size: 11px;
     padding: 8px;
@@ -713,3 +718,117 @@ footer {
     gap: 6px;
   }
 }
+
+.dusk {
+  --color-paper: oklch(17.5% 0.014 268);
+  --color-ink: oklch(96% 0.006 75);
+  --color-muted: oklch(70% 0.016 262);
+  --color-rule: oklch(30% 0.016 266);
+  --color-accent: oklch(77% 0.1 274);
+  --color-accent-ink: oklch(19% 0.035 274);
+  --color-well: oklch(95.5% 0.008 75);
+  --color-well-ink: oklch(21% 0.016 268);
+  --color-well-muted: oklch(47% 0.016 265);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  min-height: 100vh;
+  font-family:
+    var(--font-wix-text), "Wix Madefor Text", ui-sans-serif, system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.55;
+}
+.dusk a {
+  color: inherit;
+}
+.dusk header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 28px 8vw 12px;
+}
+.dusk h1 {
+  font-family:
+    var(--font-wix-display), "Wix Madefor Display", ui-sans-serif, system-ui,
+    sans-serif;
+  font-weight: 500;
+  letter-spacing: -0.022em;
+  font-size: 40px;
+}
+.dusk .well {
+  margin: 12px 8vw 48px;
+  background: var(--color-well);
+  color: var(--color-well-ink);
+  border-radius: 18px;
+  padding: 28px;
+}
+.dusk table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.dusk td,
+.dusk th {
+  text-align: left;
+  padding: 10px 0;
+  border-bottom: 1px solid oklch(87.5% 0.009 75);
+  font-variant-numeric: tabular-nums;
+}
+.dusk th,
+.dusk .quiet {
+  color: var(--color-well-muted);
+  font-weight: 500;
+}
+.dusk button,
+.dusk .pill {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 16px;
+}
+.dusk nav.links {
+  display: flex;
+  gap: 18px;
+  font-size: 14px;
+}
+.dusk input,
+.dusk select,
+.dusk textarea {
+  background: white;
+  color: var(--color-well-ink);
+  border: 1px solid oklch(87.5% 0.009 75);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font: inherit;
+}
+.dusk textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+.dusk .note {
+  margin: 0 0 16px;
+}
+.dusk form.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+  margin: 0 0 20px;
+}
+.dusk form.entry {
+  display: grid;
+  gap: 14px;
+  max-width: 36rem;
+  margin: 28px 0;
+}
+.dusk form.row label,
+.dusk form.entry label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.dusk form.entry .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+

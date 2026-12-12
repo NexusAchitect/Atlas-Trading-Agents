@@ -1,3 +1,4 @@
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
@@ -13,6 +14,17 @@ class Settings(BaseSettings):
     encryption_key: str = ""
     mail_dir: Path = Path("var/mail")
     session_hours: int = 12
+    live_trading_enabled: bool = False
+    market_ingest: bool = False
+    autonomous_signals: bool = False
+    research_worker: bool = False
+    llm_base_url: str = "https://api.openai.com/v1"
+    llm_api_key: str = ""
+    llm_model: str = "gpt-4o-mini"
+    llm_daily_usd: Decimal = Decimal("2")
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+    exchange_id: str = "binance"
 
     @model_validator(mode="after")
     def validate_runtime(self):

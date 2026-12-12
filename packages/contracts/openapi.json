@@ -365,10 +365,49 @@
         }
       }
     },
+    "/api/auth/mfa/recover": {
+      "post": {
+        "tags": [
+          "Identity"
+        ],
+        "summary": "Mfa Recover",
+        "operationId": "mfa_recover_api_auth_mfa_recover_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoverInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/catalog": {
       "get": {
         "tags": [
-          "Trading foundation"
+          "Catalog"
         ],
         "summary": "Catalog",
         "operationId": "catalog_api_catalog_get",
@@ -377,7 +416,13 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogItem"
+                  },
+                  "type": "array",
+                  "title": "Response Catalog Api Catalog Get"
+                }
               }
             }
           }
@@ -387,7 +432,7 @@
     "/api/brokers": {
       "get": {
         "tags": [
-          "Trading foundation"
+          "Catalog"
         ],
         "summary": "Brokers",
         "operationId": "brokers_api_brokers_get",
@@ -396,7 +441,13 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BrokerRow"
+                  },
+                  "type": "array",
+                  "title": "Response Brokers Api Brokers Get"
+                }
               }
             }
           }
@@ -406,7 +457,7 @@
     "/api/profile": {
       "get": {
         "tags": [
-          "Trading foundation"
+          "Profile"
         ],
         "summary": "Get Profile",
         "operationId": "get_profile_api_profile_get",
@@ -415,7 +466,17 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProfileView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Profile Api Profile Get"
+                }
               }
             }
           }
@@ -423,7 +484,7 @@
       },
       "put": {
         "tags": [
-          "Trading foundation"
+          "Profile"
         ],
         "summary": "Put Profile",
         "operationId": "put_profile_api_profile_put",
@@ -442,7 +503,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SuitabilityView"
+                }
               }
             }
           },
@@ -462,7 +525,7 @@
     "/api/agents": {
       "get": {
         "tags": [
-          "Trading foundation"
+          "Agents"
         ],
         "summary": "Agents",
         "operationId": "agents_api_agents_get",
@@ -471,7 +534,13 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AgentRow"
+                  },
+                  "type": "array",
+                  "title": "Response Agents Api Agents Get"
+                }
               }
             }
           }
@@ -479,7 +548,7 @@
       },
       "post": {
         "tags": [
-          "Trading foundation"
+          "Agents"
         ],
         "summary": "Create Agent",
         "operationId": "create_agent_api_agents_post",
@@ -498,7 +567,61 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{agent_id}": {
+      "put": {
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Update Agent",
+        "operationId": "update_agent_api_agents__agent_id__put",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRow"
+                }
               }
             }
           },
@@ -518,7 +641,7 @@
     "/api/agents/{agent_id}/state": {
       "post": {
         "tags": [
-          "Trading foundation"
+          "Agents"
         ],
         "summary": "Transition",
         "operationId": "transition_api_agents__agent_id__state_post",
@@ -548,7 +671,61 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{agent_id}/mode": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Set Mode",
+        "operationId": "set_mode_api_agents__agent_id__mode_post",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModeView"
+                }
               }
             }
           },
@@ -568,7 +745,7 @@
     "/api/orders": {
       "post": {
         "tags": [
-          "Trading foundation"
+          "Orders"
         ],
         "summary": "Place Order",
         "operationId": "place_order_api_orders_post",
@@ -587,7 +764,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/OrderRow"
+                }
               }
             }
           },
@@ -607,7 +786,7 @@
     "/api/risk/kill": {
       "post": {
         "tags": [
-          "Trading foundation"
+          "Risk"
         ],
         "summary": "Kill",
         "operationId": "kill_api_risk_kill_post",
@@ -626,7 +805,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/KillResult"
+                }
               }
             }
           },
@@ -646,7 +827,7 @@
     "/api/risk/policy": {
       "put": {
         "tags": [
-          "Trading foundation"
+          "Risk"
         ],
         "summary": "Update Risk",
         "operationId": "update_risk_api_risk_policy_put",
@@ -654,7 +835,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RiskInput"
+                "$ref": "#/components/schemas/RiskInput-Input"
               }
             }
           },
@@ -665,7 +846,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/RiskInput-Output"
+                }
               }
             }
           },
@@ -682,38 +865,41 @@
         }
       }
     },
-    "/api/dashboard": {
-      "get": {
+    "/api/risk/resume": {
+      "post": {
         "tags": [
-          "Trading foundation"
+          "Risk"
         ],
-        "summary": "Dashboard",
-        "operationId": "dashboard_api_dashboard_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
+        "summary": "Resume",
+        "operationId": "resume_api_risk_resume_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeInput"
               }
             }
-          }
-        }
-      }
-    },
-    "/api/audit": {
-      "get": {
-        "tags": [
-          "Trading foundation"
-        ],
-        "summary": "Audit Events",
-        "operationId": "audit_events_api_audit_get",
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/KillResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -723,7 +909,7 @@
     "/api/risk/decisions": {
       "get": {
         "tags": [
-          "Trading foundation"
+          "Risk"
         ],
         "summary": "Decisions",
         "operationId": "decisions_api_risk_decisions_get",
@@ -732,7 +918,625 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RiskDecisionRow"
+                  },
+                  "type": "array",
+                  "title": "Response Decisions Api Risk Decisions Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Dashboard",
+        "operationId": "dashboard_api_dashboard_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "Audit Events",
+        "operationId": "audit_events_api_audit_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/market/candles": {
+      "post": {
+        "tags": [
+          "Market"
+        ],
+        "summary": "Load Candles",
+        "operationId": "load_candles_api_market_candles_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandleBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandleReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Market"
+        ],
+        "summary": "List Candles",
+        "operationId": "list_candles_api_market_candles_get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/market/ingest": {
+      "post": {
+        "tags": [
+          "Market"
+        ],
+        "summary": "Pull Market",
+        "operationId": "pull_market_api_market_ingest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandleReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/research/run": {
+      "post": {
+        "tags": [
+          "Research"
+        ],
+        "summary": "Run Research",
+        "operationId": "run_research_api_research_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResearchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/research/experiments": {
+      "get": {
+        "tags": [
+          "Research"
+        ],
+        "summary": "Experiments",
+        "operationId": "experiments_api_research_experiments_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExperimentView"
+                  },
+                  "type": "array",
+                  "title": "Response Experiments Api Research Experiments Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/signals/preview": {
+      "get": {
+        "tags": [
+          "Research"
+        ],
+        "summary": "Preview Signals",
+        "operationId": "preview_signals_api_signals_preview_get",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reviews/drift": {
+      "post": {
+        "tags": [
+          "Research"
+        ],
+        "summary": "Review Drift",
+        "operationId": "review_drift_api_reviews_drift_post",
+        "parameters": [
+          {
+            "name": "strategy_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Strategy Id"
+            }
+          },
+          {
+            "name": "live_pnl",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Live Pnl"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriftView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/memory/lessons": {
+      "get": {
+        "tags": [
+          "Memory"
+        ],
+        "summary": "Lessons",
+        "operationId": "lessons_api_memory_lessons_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LessonRow"
+                  },
+                  "type": "array",
+                  "title": "Response Lessons Api Memory Lessons Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Memory"
+        ],
+        "summary": "Create Lesson",
+        "operationId": "create_lesson_api_memory_lessons_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LessonInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/memory/lessons/{lesson_id}": {
+      "put": {
+        "tags": [
+          "Memory"
+        ],
+        "summary": "Update Lesson",
+        "operationId": "update_lesson_api_memory_lessons__lesson_id__put",
+        "parameters": [
+          {
+            "name": "lesson_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Lesson Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LessonUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/brokers/credentials": {
+      "post": {
+        "tags": [
+          "Brokers"
+        ],
+        "summary": "Save Credentials",
+        "operationId": "save_credentials_api_brokers_credentials_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/brokers/preview": {
+      "get": {
+        "tags": [
+          "Brokers"
+        ],
+        "summary": "Broker Preview",
+        "operationId": "broker_preview_api_brokers_preview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BrokerPreview"
+                  },
+                  "type": "array",
+                  "title": "Response Broker Preview Api Brokers Preview Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/approvals": {
+      "post": {
+        "tags": [
+          "Approvals"
+        ],
+        "summary": "Approve",
+        "operationId": "approve_api_approvals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/portfolio/check": {
+      "post": {
+        "tags": [
+          "Portfolio"
+        ],
+        "summary": "Check Portfolio",
+        "operationId": "check_portfolio_api_portfolio_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/positions/realized": {
+      "get": {
+        "tags": [
+          "Portfolio"
+        ],
+        "summary": "Realized",
+        "operationId": "realized_api_positions_realized_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PositionRow"
+                  },
+                  "type": "array",
+                  "title": "Response Realized Api Positions Realized Get"
+                }
               }
             }
           }
@@ -772,7 +1576,8 @@
           },
           "symbol": {
             "type": "string",
-            "const": "SYNTH-ETF",
+            "maxLength": 32,
+            "minLength": 2,
             "title": "Symbol",
             "default": "SYNTH-ETF"
           },
@@ -793,6 +1598,49 @@
             "const": "SIMULATION",
             "title": "Mode",
             "default": "SIMULATION"
+          },
+          "stop_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Pct"
+          },
+          "target_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Pct"
+          },
+          "max_hold_bars": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Hold Bars"
           }
         },
         "additionalProperties": false,
@@ -803,6 +1651,827 @@
           "capital"
         ],
         "title": "AgentInput"
+      },
+      "AgentRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "capital": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capital"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "strategy_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Id"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "stop_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Pct"
+          },
+          "target_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Pct"
+          },
+          "max_hold_bars": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Hold Bars"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "AgentRow"
+      },
+      "AgentUpdate": {
+        "properties": {
+          "stop_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Pct"
+          },
+          "target_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Pct"
+          },
+          "max_hold_bars": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Hold Bars"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AgentUpdate"
+      },
+      "AllocationInput": {
+        "properties": {
+          "weights": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Weights"
+          },
+          "max_correlation": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Max Correlation",
+            "default": "0.8"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "weights"
+        ],
+        "title": "AllocationInput"
+      },
+      "ApprovalInput": {
+        "properties": {
+          "strategy_id": {
+            "type": "string",
+            "title": "Strategy Id"
+          },
+          "confirm": {
+            "type": "string",
+            "enum": [
+              "APPROVE_LIVE",
+              "REJECT_LIVE"
+            ],
+            "title": "Confirm"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "strategy_id",
+          "confirm"
+        ],
+        "title": "ApprovalInput"
+      },
+      "ApprovalView": {
+        "properties": {
+          "strategy_id": {
+            "type": "string",
+            "title": "Strategy Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "experiment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExperimentEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paper": {
+            "$ref": "#/components/schemas/PaperGateView"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "strategy_id",
+          "status",
+          "experiment",
+          "paper"
+        ],
+        "title": "ApprovalView"
+      },
+      "AuditView": {
+        "properties": {
+          "verified": {
+            "type": "boolean",
+            "title": "Verified"
+          },
+          "events": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Events"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "verified",
+          "events"
+        ],
+        "title": "AuditView"
+      },
+      "BrokerPreview": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "preview": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Preview"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "name",
+          "preview"
+        ],
+        "title": "BrokerPreview"
+      },
+      "BrokerRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "modes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Modes"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Capabilities"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "modes",
+          "capabilities"
+        ],
+        "title": "BrokerRow"
+      },
+      "CandleBatch": {
+        "properties": {
+          "venue": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Venue",
+            "default": "binance"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "spot",
+              "future"
+            ],
+            "title": "Kind",
+            "default": "spot"
+          },
+          "candles": {
+            "items": {
+              "$ref": "#/components/schemas/CandleInput"
+            },
+            "type": "array",
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Candles"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "candles"
+        ],
+        "title": "CandleBatch"
+      },
+      "CandleInput": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 2,
+            "title": "Symbol"
+          },
+          "timeframe": {
+            "type": "string",
+            "enum": [
+              "15m",
+              "1h",
+              "4h",
+              "1d"
+            ],
+            "title": "Timeframe"
+          },
+          "open_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Open Time"
+          },
+          "open": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Open"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Low"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Close"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Volume"
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "timeframe",
+          "open_time",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume"
+        ],
+        "title": "CandleInput"
+      },
+      "CandleReport": {
+        "properties": {
+          "stored": {
+            "type": "integer",
+            "title": "Stored"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "blocked": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Blocked"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "stored",
+          "issues",
+          "blocked"
+        ],
+        "title": "CandleReport"
+      },
+      "CatalogItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "code_hash": {
+            "type": "string",
+            "title": "Code Hash"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "simulation_only": {
+            "type": "boolean",
+            "title": "Simulation Only"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "code_hash",
+          "status",
+          "simulation_only",
+          "description"
+        ],
+        "title": "CatalogItem"
+      },
+      "CredentialInput": {
+        "properties": {
+          "venue": {
+            "type": "string",
+            "enum": [
+              "binance",
+              "alpaca",
+              "ibkr",
+              "mt5"
+            ],
+            "title": "Venue"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "PAPER",
+              "LIVE"
+            ],
+            "title": "Mode"
+          },
+          "api_key": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 4,
+            "title": "Api Key"
+          },
+          "api_secret": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 4,
+            "title": "Api Secret"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "venue",
+          "mode",
+          "api_key",
+          "api_secret"
+        ],
+        "title": "CredentialInput"
+      },
+      "CredentialView": {
+        "properties": {
+          "venue": {
+            "type": "string",
+            "title": "Venue"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "withdraw_enabled": {
+            "type": "boolean",
+            "title": "Withdraw Enabled"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "venue",
+          "mode",
+          "withdraw_enabled"
+        ],
+        "title": "CredentialView"
+      },
+      "DashboardView": {
+        "properties": {
+          "account": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Account"
+          },
+          "exposure": {
+            "type": "string",
+            "title": "Exposure"
+          },
+          "equity": {
+            "type": "string",
+            "title": "Equity"
+          },
+          "live_enabled": {
+            "type": "boolean",
+            "title": "Live Enabled"
+          },
+          "market_data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Market Data"
+          },
+          "positions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Positions"
+          },
+          "orders": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Orders"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "account",
+          "exposure",
+          "equity",
+          "live_enabled",
+          "market_data",
+          "positions",
+          "orders"
+        ],
+        "title": "DashboardView"
+      },
+      "DriftView": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "low": {
+            "type": "string",
+            "title": "Low"
+          },
+          "high": {
+            "type": "string",
+            "title": "High"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "status",
+          "low",
+          "high"
+        ],
+        "title": "DriftView"
+      },
+      "ExperimentEvidence": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "equity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equity"
+          },
+          "drawdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "status",
+          "equity",
+          "drawdown",
+          "reasons"
+        ],
+        "title": "ExperimentEvidence"
+      },
+      "ExperimentView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "hypothesis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis"
+          },
+          "code_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Hash"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ExperimentView"
       },
       "Forgot": {
         "properties": {
@@ -832,6 +2501,40 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "IngestInput": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 2,
+            "title": "Symbol"
+          },
+          "timeframe": {
+            "type": "string",
+            "enum": [
+              "15m",
+              "1h",
+              "4h",
+              "1d"
+            ],
+            "title": "Timeframe",
+            "default": "1h"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 1500.0,
+            "minimum": 10.0,
+            "title": "Limit",
+            "default": 500
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol"
+        ],
+        "title": "IngestInput"
+      },
       "KillInput": {
         "properties": {
           "confirm": {
@@ -843,6 +2546,11 @@
             "type": "boolean",
             "title": "Cancel Pending",
             "default": true
+          },
+          "close_positions": {
+            "type": "boolean",
+            "title": "Close Positions",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -851,6 +2559,266 @@
           "confirm"
         ],
         "title": "KillInput"
+      },
+      "KillResult": {
+        "properties": {
+          "killed": {
+            "type": "boolean",
+            "title": "Killed"
+          },
+          "positions_closed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positions Closed"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "killed"
+        ],
+        "title": "KillResult"
+      },
+      "LessonInput": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "guidance",
+              "lock"
+            ],
+            "title": "Kind"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 2,
+            "title": "Summary"
+          },
+          "cause": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 2,
+            "title": "Cause"
+          },
+          "rule": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Rule"
+          },
+          "context": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Context"
+          },
+          "origin": {
+            "type": "string",
+            "maxLength": 16,
+            "title": "Origin",
+            "default": "human"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "summary",
+          "cause",
+          "rule"
+        ],
+        "title": "LessonInput"
+      },
+      "LessonRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "LessonRow"
+      },
+      "LessonUpdate": {
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "guidance",
+                  "lock"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "LessonUpdate"
       },
       "Login": {
         "properties": {
@@ -884,6 +2852,81 @@
           "password"
         ],
         "title": "Login"
+      },
+      "MarketList": {
+        "properties": {
+          "price": {
+            "type": "string",
+            "title": "Price"
+          },
+          "quoted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Quoted At"
+          },
+          "candles": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Candles"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "price",
+          "quoted_at",
+          "candles"
+        ],
+        "title": "MarketList"
+      },
+      "ModeInput": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "PAPER",
+              "LIVE"
+            ],
+            "title": "Mode"
+          },
+          "confirm": {
+            "type": "string",
+            "enum": [
+              "ENABLE_PAPER",
+              "ENABLE_LIVE"
+            ],
+            "title": "Confirm"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "confirm"
+        ],
+        "title": "ModeInput"
+      },
+      "ModeView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "mode"
+        ],
+        "title": "ModeView"
       },
       "OTPInput": {
         "properties": {
@@ -923,6 +2966,15 @@
             "maxLength": 80,
             "minLength": 8,
             "title": "Idempotency Key"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "BUY",
+              "SELL"
+            ],
+            "title": "Side",
+            "default": "BUY"
           }
         },
         "additionalProperties": false,
@@ -933,6 +2985,261 @@
           "idempotency_key"
         ],
         "title": "OrderInput"
+      },
+      "OrderRow": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "correlation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Id"
+          },
+          "accepted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted"
+          },
+          "reasons": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasons"
+          },
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "OrderRow"
+      },
+      "PaperGateView": {
+        "properties": {
+          "filled_trades": {
+            "type": "integer",
+            "title": "Filled Trades"
+          },
+          "window_met": {
+            "type": "boolean",
+            "title": "Window Met"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "filled_trades",
+          "window_met"
+        ],
+        "title": "PaperGateView"
+      },
+      "PortfolioView": {
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "accepted",
+          "reasons"
+        ],
+        "title": "PortfolioView"
+      },
+      "PositionRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "cost": {
+            "type": "string",
+            "title": "Cost"
+          },
+          "realized": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Realized"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "symbol",
+          "quantity",
+          "cost"
+        ],
+        "title": "PositionRow"
+      },
+      "PreviewView": {
+        "properties": {
+          "bar_time": {
+            "type": "string",
+            "title": "Bar Time"
+          },
+          "intents": {
+            "items": {},
+            "type": "array",
+            "title": "Intents"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "bar_time",
+          "intents"
+        ],
+        "title": "PreviewView"
       },
       "ProfileInput": {
         "properties": {
@@ -1045,6 +3352,53 @@
         ],
         "title": "ProfileInput"
       },
+      "ProfileView": {
+        "properties": {
+          "answers": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Answers"
+          },
+          "result": {
+            "$ref": "#/components/schemas/SuitabilityView"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "answers",
+          "result"
+        ],
+        "title": "ProfileView"
+      },
+      "RecoverInput": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Password"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "password",
+          "code"
+        ],
+        "title": "RecoverInput"
+      },
       "Register": {
         "properties": {
           "email": {
@@ -1074,6 +3428,48 @@
         ],
         "title": "Register"
       },
+      "ResearchInput": {
+        "properties": {
+          "context": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Context"
+          },
+          "change_note": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Change Note",
+            "default": ""
+          },
+          "hypothesis": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ResearchInput"
+      },
       "Reset": {
         "properties": {
           "token": {
@@ -1097,7 +3493,63 @@
         ],
         "title": "Reset"
       },
-      "RiskInput": {
+      "ResumeInput": {
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "const": "RESUME_ORDERS",
+            "title": "Confirm"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "title": "ResumeInput"
+      },
+      "RiskDecisionRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "approved": {
+            "type": "boolean",
+            "title": "Approved"
+          },
+          "reasons": {
+            "items": {},
+            "type": "array",
+            "title": "Reasons"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "agent_id",
+          "approved",
+          "reasons",
+          "stage",
+          "created_at"
+        ],
+        "title": "RiskDecisionRow"
+      },
+      "RiskInput-Input": {
         "properties": {
           "max_order": {
             "anyOf": [
@@ -1122,6 +3574,155 @@
               }
             ],
             "title": "Max Exposure"
+          },
+          "max_daily_loss": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Daily Loss"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "max_orders_per_minute": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Orders Per Minute"
+          },
+          "price_band": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Band"
+          },
+          "max_symbol_exposure": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Symbol Exposure"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "max_order",
+          "max_exposure"
+        ],
+        "title": "RiskInput"
+      },
+      "RiskInput-Output": {
+        "properties": {
+          "max_order": {
+            "type": "string",
+            "title": "Max Order"
+          },
+          "max_exposure": {
+            "type": "string",
+            "title": "Max Exposure"
+          },
+          "max_daily_loss": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Daily Loss"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "max_orders_per_minute": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Orders Per Minute"
+          },
+          "price_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Band"
+          },
+          "max_symbol_exposure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Symbol Exposure"
           }
         },
         "additionalProperties": false,
@@ -1146,6 +3747,82 @@
           "password"
         ],
         "title": "StepUp"
+      },
+      "SuitabilityView": {
+        "properties": {
+          "tolerance_score": {
+            "type": "integer",
+            "title": "Tolerance Score"
+          },
+          "capacity_score": {
+            "type": "integer",
+            "title": "Capacity Score"
+          },
+          "effective_score": {
+            "type": "integer",
+            "title": "Effective Score"
+          },
+          "region": {
+            "type": "string",
+            "title": "Region"
+          },
+          "policy_version": {
+            "type": "string",
+            "title": "Policy Version"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "modalities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Modalities"
+          },
+          "assets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assets"
+          },
+          "modes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Modes"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "notice": {
+            "type": "string",
+            "title": "Notice"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tolerance_score",
+          "capacity_score",
+          "effective_score",
+          "region",
+          "policy_version",
+          "eligible",
+          "modalities",
+          "assets",
+          "modes",
+          "reasons",
+          "notice"
+        ],
+        "title": "SuitabilityView"
       },
       "TokenInput": {
         "properties": {

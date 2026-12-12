@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
-from app.models import Account, AuthSession, Organization, User, now
-from app.schemas import Forgot, Login, OTPInput, Register, Reset, StepUp, TokenInput
+from app.models import Account, AuthSession, Organization, RecoveryCode, User, now
+from app.schemas import Forgot, Login, OTPInput, RecoverInput, Register, Reset, StepUp, TokenInput
 from app.services.audit import audit
 from app.services.security import (
     DUMMY_HASH,
@@ -191,5 +191,34 @@ def mfa_confirm(
     verify_otp(user, body.otp)
     user.mfa_enabled = True
     db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+    codes = [secrets.token_hex(8) for _ in range(8)]
+    for code in codes:
+        db.add(RecoveryCode(id=hashed(code), user_id=user.id))
     audit(db, user.tenant_id, user.id, "mfa.enabled", {})
-    return {"enabled": True, "reauthenticate": True}
+    return {"enabled": True, "reauthenticate": True, "recovery_codes": codes}
+
+
+@router.post("/mfa/recover")
+def mfa_recover(body: RecoverInput, request: Request, db: Session = Depends(get_db)):
+    throttle(db, request, "mfa-recover", str(body.email))
+    user = db.scalar(select(User).where(User.email == str(body.email).casefold()).with_for_update())
+    if user is None or not passwords.verify(
+        body.password, user.password_hash if user else DUMMY_HASH
+    ):
+        raise HTTPException(401, "Invalid credentials")
+    entry = db.scalar(
+        select(RecoveryCode).where(
+            RecoveryCode.id == hashed(body.code),
+            RecoveryCode.user_id == user.id,
+            RecoveryCode.used.is_(False),
+        )
+    )
+    if entry is None:
+        raise HTTPException(400, "Invalid recovery code")
+    entry.used = True
+    user.mfa_enabled = False
+    user.mfa_secret = None
+    user.mfa_last_step = -1
+    db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+    audit(db, user.tenant_id, user.id, "mfa.recovered", {})
+    return {"mfa_enabled": False}

@@ -2,18 +2,19 @@
 
 Desenvolvimento apenas. Não expor à internet nem conectar capital real. A ausência de vulnerabilidades conhecidas nas dependências não equivale a auditoria de segurança do produto.
 
-- Dinheiro, preços e fills são fictícios; sem vendas, slippage, taxas, margem, liquidez, perdas diárias, drawdown ou correlação implementados.
-- Isolamento por consulta e constraints; RLS, papéis de banco de privilégio mínimo e RBAC administrativo estão pendentes.
-- Banco/segredo local e cookie sem Secure são exclusivos de desenvolvimento. TLS, KMS, rotação, CSP de produção e hardening estão pendentes.
-- Cadeia e triggers detectam/impedem alterações rotineiras, mas não resistem a administrador de banco privilegiado sem uma âncora externa.
-- Arquivo de e-mail não é outbox transacional; tokens sem linha de banco são inválidos. Entrega SMTP e limpeza de arquivos expiram fora desta entrega.
-- Contadores de rate limit precisam de expiração/manutenção antes de qualquer uso público.
-- MFA sem códigos de recuperação; reset de senha não remove MFA. Fluxo de recuperação forte está pendente.
-- Sem consentimentos completos, exportação/exclusão LGPD/GDPR ou homologação jurisdicional.
-- Hash do código não é verificado no dispatch; não existe upload/execução arbitrária de estratégia ou IA nesta versão.
-- Restart do worker consulta QUEUED e transaciona o ledger; isso não demonstra exatamente uma execução numa corretora externa.
-- LIVE e PAPER são rejeitados na entrada e em constraints. Modo de produção é rejeitado pela configuração.
+- `SYNTH-ETF` é preço constante. Instrumentos de mercado têm taxa e slippage de modelo, não de livro de ofertas. Não há liquidez nem garantia de execução.
+- O sandbox limita CPU e memória do processo filho e substitui módulos de rede dentro dele. Isso não impede acesso à rede do host. Não tratar o sandbox como isolamento.
+- PAPER monta e envia a ordem pelo adapter injetado. Sem um adapter de teste, o caminho Binance existe no código e só deve ser usado com chave de testnet consciente. Esta rodada não chamou a rede da Binance.
+- `live_trading_enabled` nasce falsa. A promoção automática não coloca ninguém em LIVE. Alpaca e IBKR recusam o envio sem um cliente real. MetaTrader 5 não opera fora do Windows.
+- O ciclo de pesquisa só chama o LLM se houver transporte ou `LLM_API_KEY`. Sem isso, o backtest roda a estratégia local. O teto diário é um contador no banco, não uma fatura do provedor.
+- Alertas padrão são um arquivo em `var/alerts`. Telegram só dispara se os dois tokens estiverem definidos.
+- O ensaio de backup não despeja banco nenhum enquanto `ATLAS_BACKUP_EXECUTE` for diferente de 1. Não apontar esse script para produção.
+- Isolamento por consulta e constraints. RLS, papéis de banco e RBAC administrativo continuam pendentes. Um administrador de banco privilegiado contorna a cadeia de auditoria.
+- Banco local, cookie sem Secure e `atlas_local` são de desenvolvimento. TLS, KMS, rotação e CSP de produção estão pendentes.
+- O arquivo de e-mail não é outbox transacional. SMTP não está ligado.
+- Contadores de rate limit precisam de expiração antes de qualquer uso público.
+- MFA tem códigos de recuperação de uso único. Isso não substitui um fluxo de recuperação com suporte humano.
+- Sem consentimentos completos, exportação ou exclusão LGPD/GDPR.
+- `ENVIRONMENT` de produção continua rejeitado pela configuração.
 
-Backup local planejado: pg_dump em formato custom, chave Fernet protegida separadamente, restauração em banco novo com serviços parados e conferência da auditoria/ledger. Ensaio de backup/restore e DR pendente. Objetivos futuros de células reais: RPO zero para intenções aceitas, RTO de 15 minutos e disponibilidade administrativa de 99,9%; não são garantias implementadas ou medidas.
-
-Incidente: suspender novas ordens com kill switch, preservar logs/correlação, não encerrar posições implicitamente e parar worker se houver dúvida de integridade. Nenhuma notificação/paging externo foi implementado.
+Incidente: o kill switch suspende novas ordens e só fecha posições se `close_positions` for verdadeiro. Sem essa opção, as posições permanecem. A notificação local não é paging.

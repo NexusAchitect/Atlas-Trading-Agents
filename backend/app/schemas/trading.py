@@ -1,45 +1,8 @@
-from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import Field
 
-Money = Annotated[Decimal, Field(gt=0, max_digits=20, decimal_places=8, allow_inf_nan=False)]
-
-
-class Contract(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class Register(Contract):
-    email: EmailStr
-    password: str = Field(min_length=12, max_length=128)
-    name: str = Field(min_length=2, max_length=80)
-
-
-class Login(Contract):
-    email: EmailStr
-    password: str = Field(max_length=128)
-    otp: str | None = Field(default=None, pattern=r"^\d{6}$")
-
-
-class TokenInput(Contract):
-    token: str = Field(min_length=20, max_length=128)
-
-
-class Forgot(Contract):
-    email: EmailStr
-
-
-class Reset(TokenInput):
-    password: str = Field(min_length=12, max_length=128)
-
-
-class StepUp(Contract):
-    password: str = Field(max_length=128)
-
-
-class OTPInput(Contract):
-    otp: str = Field(pattern=r"^\d{6}$")
+from app.schemas.common import Contract, Money
 
 
 class ProfileInput(Contract):
@@ -60,9 +23,18 @@ class ProfileInput(Contract):
 class AgentInput(Contract):
     name: str = Field(min_length=2, max_length=80)
     strategy_id: str
-    symbol: Literal["SYNTH-ETF"] = "SYNTH-ETF"
+    symbol: str = Field(default="SYNTH-ETF", min_length=2, max_length=32)
     capital: Money
     mode: Literal["SIMULATION"] = "SIMULATION"
+    stop_pct: Money | None = None
+    target_pct: Money | None = None
+    max_hold_bars: int | None = Field(default=None, ge=1, le=10000)
+
+
+class AgentUpdate(Contract):
+    stop_pct: Money | None = None
+    target_pct: Money | None = None
+    max_hold_bars: int | None = Field(default=None, ge=1, le=10000)
 
 
 class Transition(Contract):
@@ -73,13 +45,24 @@ class OrderInput(Contract):
     agent_id: str
     quantity: Money
     idempotency_key: str = Field(min_length=8, max_length=80)
+    side: Literal["BUY", "SELL"] = "BUY"
 
 
 class KillInput(Contract):
     confirm: Literal["SUSPEND_NEW_ORDERS"]
     cancel_pending: bool = True
+    close_positions: bool = False
+
+
+class ResumeInput(Contract):
+    confirm: Literal["RESUME_ORDERS"]
 
 
 class RiskInput(Contract):
     max_order: Money
     max_exposure: Money
+    max_daily_loss: Money | None = None
+    max_drawdown: Money | None = None
+    max_orders_per_minute: int | None = Field(default=None, ge=1, le=1000)
+    price_band: Money | None = None
+    max_symbol_exposure: Money | None = None

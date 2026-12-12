@@ -10,7 +10,7 @@ from sqlalchemy.exc import DBAPIError
 from app.db import SessionLocal
 from app.main import app
 from app.models import AuditEvent, Execution, Order, Organization, RiskDecision, StrategyVersion
-from app.services import trading
+from app.services import risk_gate as trading
 from app.services.audit import verify_chain
 from app.services.trading import process_order
 from app.worker import tick

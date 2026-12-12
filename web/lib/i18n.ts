@@ -89,7 +89,10 @@ export const copy = {
     setupMfa: "Configurar MFA",
     confirmMfa: "Confirmar MFA",
     mfaInfo:
-      "Cadastre o segredo em um autenticador TOTP. Confirmar revoga as sessões. Aguarde o próximo código para entrar novamente. Códigos de recuperação ainda não disponíveis.",
+      "Cadastre o segredo em um autenticador TOTP. Confirmar revoga as sessões e mostra os códigos de recuperação uma única vez.",
+    recoveryOnce:
+      "Estes códigos aparecem só agora. Guarde-os fora do navegador. Ao continuar, entre de novo com o próximo código.",
+    recoveryHide: "Continuar",
     sessions: "Sessões ativas",
     revoke: "Revogar",
     verified: "E-mail verificado",
@@ -211,7 +214,10 @@ export const copy = {
     setupMfa: "Set up MFA",
     confirmMfa: "Confirm MFA",
     mfaInfo:
-      "Add the secret to a TOTP authenticator. Confirmation revokes sessions. Wait for the next code before signing in again. Recovery codes are not available yet.",
+      "Add the secret to a TOTP authenticator. Confirmation revokes sessions and shows recovery codes once.",
+    recoveryOnce:
+      "These codes are shown only now. Store them outside the browser. Continue, then sign in again with the next code.",
+    recoveryHide: "Continue",
     sessions: "Active sessions",
     revoke: "Revoke",
     verified: "Email verified",

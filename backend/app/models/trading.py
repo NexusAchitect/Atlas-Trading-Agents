@@ -1,5 +1,4 @@
-import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -17,61 +16,10 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db import Base
+from app.models.base import Base, now, uid
 
-
-def uid() -> str:
-    return str(uuid.uuid4())
-
-
-def now() -> datetime:
-    return datetime.now(UTC)
-
-
-class Organization(Base):
-    __tablename__ = "organizations"
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
-    name: Mapped[str] = mapped_column(String(100))
-    audit_sequence: Mapped[int] = mapped_column(Integer, default=0)
-    audit_head: Mapped[str] = mapped_column(String(64), default="0" * 64)
-
-
-class User(Base):
-    __tablename__ = "users"
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
-    tenant_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
-    email: Mapped[str] = mapped_column(String(254), unique=True)
-    password_hash: Mapped[str] = mapped_column(Text)
-    verified: Mapped[bool] = mapped_column(Boolean, default=False)
-    mfa_secret: Mapped[str | None] = mapped_column(Text)
-    mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
-    mfa_last_step: Mapped[int] = mapped_column(Integer, default=-1)
-    role: Mapped[str] = mapped_column(String(20), default="owner")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-
-
-class AuthSession(Base):
-    __tablename__ = "sessions"
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
-    csrf: Mapped[str] = mapped_column(String(64))
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-
-
-class AuthToken(Base):
-    __tablename__ = "auth_tokens"
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
-    purpose: Mapped[str] = mapped_column(String(20))
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    used: Mapped[bool] = mapped_column(Boolean, default=False)
-
-
-class RateLimit(Base):
-    __tablename__ = "rate_limits"
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    count: Mapped[int] = mapped_column(Integer, default=0)
+MODES = "('SIMULATION','PAPER','LIVE')"
+ORDER_STATES = "('QUEUED','SUBMITTED','PARTIAL','FILLED','REJECTED','CANCELLED','EXPIRED')"
 
 
 class Profile(Base):
@@ -91,7 +39,7 @@ class Account(Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "id"),
         CheckConstraint("cash >= 0"),
-        CheckConstraint("mode = 'SIMULATION'"),
+        CheckConstraint(f"mode IN {MODES}"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), unique=True)
@@ -102,6 +50,17 @@ class Account(Base):
     killed: Mapped[bool] = mapped_column(Boolean, default=False)
     max_order: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal("5000"))
     max_exposure: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal("20000"))
+    max_daily_loss: Mapped[Decimal | None] = mapped_column(Numeric(24, 8))
+    max_drawdown: Mapped[Decimal | None] = mapped_column(Numeric(24, 8))
+    max_orders_per_minute: Mapped[int | None] = mapped_column(Integer)
+    price_band: Mapped[Decimal | None] = mapped_column(Numeric(24, 8))
+    live_step: Mapped[int] = mapped_column(Integer, default=0)
+    equity_peak: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal("100000"))
+    day_pnl: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal(0))
+    paper_cash: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal("100000"))
+    live_cash: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal(0))
+    pnl_day: Mapped[str | None] = mapped_column(String(10))
+    max_symbol_exposure: Mapped[Decimal | None] = mapped_column(Numeric(24, 8))
 
 
 class StrategyVersion(Base):
@@ -114,6 +73,14 @@ class StrategyVersion(Base):
     status: Mapped[str] = mapped_column(String(30))
     simulation_only: Mapped[bool] = mapped_column(Boolean, default=True)
     description: Mapped[str] = mapped_column(Text)
+    family: Mapped[str] = mapped_column(String(40), default="trend")
+    timeframe: Mapped[str] = mapped_column(String(8), default="1h")
+
+
+class StrategySource(Base):
+    __tablename__ = "strategy_sources"
+    strategy_id: Mapped[str] = mapped_column(ForeignKey("strategy_versions.id"), primary_key=True)
+    source: Mapped[str] = mapped_column(Text)
 
 
 class Agent(Base):
@@ -124,7 +91,7 @@ class Agent(Base):
             ["tenant_id", "account_id"], ["broker_accounts.tenant_id", "broker_accounts.id"]
         ),
         CheckConstraint("capital > 0"),
-        CheckConstraint("mode = 'SIMULATION'"),
+        CheckConstraint(f"mode IN {MODES}"),
         CheckConstraint(
             "state IN ('DRAFT','CONFIGURED','READY','MONITORING','PAUSED','ERROR','SUSPENDED','ARCHIVED')"
         ),
@@ -134,11 +101,14 @@ class Agent(Base):
     account_id: Mapped[str] = mapped_column(String(36))
     strategy_id: Mapped[str] = mapped_column(ForeignKey("strategy_versions.id"))
     name: Mapped[str] = mapped_column(String(80))
-    symbol: Mapped[str] = mapped_column(String(16))
+    symbol: Mapped[str] = mapped_column(String(32))
     capital: Mapped[Decimal] = mapped_column(Numeric(24, 8))
     state: Mapped[str] = mapped_column(String(20), default="CONFIGURED")
     mode: Mapped[str] = mapped_column(String(20), default="SIMULATION")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    stop_pct: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    target_pct: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    max_hold_bars: Mapped[int | None] = mapped_column(Integer)
 
 
 class Order(Base):
@@ -152,9 +122,9 @@ class Order(Base):
             ["tenant_id", "account_id"], ["broker_accounts.tenant_id", "broker_accounts.id"]
         ),
         CheckConstraint("quantity > 0 AND price > 0"),
-        CheckConstraint("mode = 'SIMULATION'"),
-        CheckConstraint("side = 'BUY'"),
-        CheckConstraint("state IN ('QUEUED','FILLED','REJECTED','CANCELLED')"),
+        CheckConstraint(f"mode IN {MODES}"),
+        CheckConstraint("side IN ('BUY','SELL')"),
+        CheckConstraint(f"state IN {ORDER_STATES}"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
@@ -162,7 +132,7 @@ class Order(Base):
     agent_id: Mapped[str] = mapped_column(String(36))
     idempotency_key: Mapped[str] = mapped_column(String(80))
     request_hash: Mapped[str] = mapped_column(String(64))
-    symbol: Mapped[str] = mapped_column(String(16))
+    symbol: Mapped[str] = mapped_column(String(32))
     side: Mapped[str] = mapped_column(String(4), default="BUY")
     quantity: Mapped[Decimal] = mapped_column(Numeric(24, 8))
     price: Mapped[Decimal] = mapped_column(Numeric(24, 8))
@@ -170,13 +140,16 @@ class Order(Base):
     mode: Mapped[str] = mapped_column(String(20), default="SIMULATION")
     correlation_id: Mapped[str] = mapped_column(String(36), default=uid)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    fee: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal(0))
+    filled_quantity: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal(0))
+    slippage_bps: Mapped[Decimal] = mapped_column(Numeric(12, 4), default=Decimal(0))
 
 
 class Execution(Base):
     __tablename__ = "executions"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
-    order_id: Mapped[str] = mapped_column(ForeignKey("orders.id"), unique=True)
+    order_id: Mapped[str] = mapped_column(ForeignKey("orders.id"), index=True)
     quantity: Mapped[Decimal] = mapped_column(Numeric(24, 8))
     price: Mapped[Decimal] = mapped_column(Numeric(24, 8))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -192,15 +165,15 @@ class Position(Base):
         ForeignKeyConstraint(
             ["tenant_id", "account_id"], ["broker_accounts.tenant_id", "broker_accounts.id"]
         ),
-        CheckConstraint("quantity >= 0"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
     account_id: Mapped[str] = mapped_column(String(36), index=True)
     agent_id: Mapped[str] = mapped_column(String(36))
-    symbol: Mapped[str] = mapped_column(String(16))
+    symbol: Mapped[str] = mapped_column(String(32))
     quantity: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal(0))
     cost: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal(0))
+    realized: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal(0))
 
 
 class RiskDecision(Base):
@@ -211,18 +184,4 @@ class RiskDecision(Base):
     approved: Mapped[bool] = mapped_column(Boolean)
     reasons: Mapped[list] = mapped_column(JSON)
     stage: Mapped[str] = mapped_column(String(20))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-
-
-class AuditEvent(Base):
-    __tablename__ = "audit_events"
-    __table_args__ = (UniqueConstraint("tenant_id", "sequence"),)
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
-    tenant_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
-    sequence: Mapped[int] = mapped_column(Integer)
-    actor_id: Mapped[str] = mapped_column(String(36))
-    kind: Mapped[str] = mapped_column(String(80))
-    payload: Mapped[dict] = mapped_column(JSON)
-    previous_hash: Mapped[str] = mapped_column(String(64))
-    event_hash: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

@@ -79,8 +79,8 @@ def test_password_reset_revokes_sessions_and_token(client):
 
 
 def test_mfa_encrypts_secret_and_rejects_replay(client, monkeypatch):
-    from app import auth
     from app.models import now
+    from app.routes import identity as auth
 
     frozen = now()
     original_verify = pyotp.TOTP.verify
@@ -120,6 +120,51 @@ def test_mfa_encrypts_secret_and_rejects_replay(client, monkeypatch):
             json={"email": "trader@example.com", "password": PASSWORD, "otp": otp},
         ).status_code
         == 200
+    )
+
+
+def test_recovery_code_disables_mfa(client, monkeypatch):
+    from app.models import now
+    from app.routes import identity as auth
+
+    frozen = now()
+    original_verify = pyotp.TOTP.verify
+    monkeypatch.setattr(auth, "now", lambda: frozen)
+    monkeypatch.setattr(
+        pyotp.TOTP,
+        "verify",
+        lambda self, otp, valid_window=0: original_verify(
+            self, otp, for_time=frozen, valid_window=valid_window
+        ),
+    )
+    signup(client, "recover@example.com")
+    secret = client.post("/api/auth/mfa/setup", json={"password": PASSWORD}).json()["secret"]
+    otp = pyotp.TOTP(secret).at(frozen)
+    confirmed = client.post("/api/auth/mfa/confirm", json={"otp": otp})
+    assert confirmed.status_code == 200, confirmed.text
+    code = confirmed.json()["recovery_codes"][0]
+    recovered = client.post(
+        "/api/auth/mfa/recover",
+        json={"email": "recover@example.com", "password": PASSWORD, "code": code},
+    )
+    assert recovered.status_code == 200, recovered.text
+    assert recovered.json()["mfa_enabled"] is False
+    with SessionLocal() as db:
+        user = db.scalar(select(User).where(User.email == "recover@example.com"))
+        assert user.mfa_enabled is False
+        assert user.mfa_secret is None
+    assert (
+        client.post(
+            "/api/auth/login", json={"email": "recover@example.com", "password": PASSWORD}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/auth/mfa/recover",
+            json={"email": "recover@example.com", "password": PASSWORD, "code": code},
+        ).status_code
+        == 400
     )
 
 

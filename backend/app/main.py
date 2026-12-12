@@ -10,10 +10,11 @@ from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from sqlalchemy import text
 
-from app.api import router as api_router
-from app.auth import router as auth_router
 from app.config import settings
 from app.db import SessionLocal
+from app.routes.identity import router as auth_router
+from app.routes.platform import router as platform_router
+from app.routes.trading import router as api_router
 from app.services.trading import seed
 
 logging.basicConfig(level=logging.INFO)
@@ -45,6 +46,7 @@ app.add_middleware(
 )
 app.include_router(auth_router, prefix="/api")
 app.include_router(api_router, prefix="/api")
+app.include_router(platform_router, prefix="/api")
 
 
 @app.middleware("http")
@@ -94,7 +96,11 @@ async def boundary(request: Request, call_next):
 def health():
     with SessionLocal() as db:
         db.execute(text("SELECT 1"))
-    return {"status": "ok", "environment": settings().environment, "live_enabled": False}
+    return {
+        "status": "ok",
+        "environment": settings().environment,
+        "live_enabled": settings().live_trading_enabled,
+    }
 
 
 @app.get("/metrics", include_in_schema=False)

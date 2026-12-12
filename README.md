@@ -2,7 +2,7 @@
 
 **Pacote reconstruído em 30/11/2026 a partir do código registrado na conversa.** A pasta original e o commit `fdbdb33` não foram recuperados. Este ZIP contém código-fonte novo, com a fundação funcional reconstituída e verificações próprias; não é uma cópia exata daquele commit nem a plataforma completa de sete fases.
 
-FastAPI + PostgreSQL + Next.js/React/TypeScript/Tailwind, com TanStack Query e Radix. Somente simulação interna: USD 100.000 fictícios, instrumento `SYNTH-ETF` a preço constante de USD 100 e execução integral BUY. Sem negociação real, promessa de rentabilidade ou histórico de desempenho.
+FastAPI + PostgreSQL + Next.js/React/TypeScript/Tailwind, com TanStack Query e Radix. A jornada padrão continua em simulação: USD 100.000 fictícios e `SYNTH-ETF` a USD 100, sem taxa. Uma compra de quantidade 1 preenchida deixa o caixa em USD 99.900; quantidade 2 deixa USD 99.800. Instrumentos não sintéticos levam taxa taker e 5 bps de slippage. Não há promessa de rentabilidade.
 
 ## Instalação
 
@@ -41,7 +41,7 @@ npm run dev --prefix web
 
 Abra **http://localhost:3000**. Swagger: http://localhost:8100/api/docs. Use localhost como origem; se trocar para 127.0.0.1, ajuste `WEB_ORIGIN` em `backend/.env` e reinicie a API. O frontend usa `/api` e encaminha para http://127.0.0.1:8100. `API_INTERNAL_URL` pode alterar o destino, mas precisa ser informado antes de iniciar o dev/build.
 
-Cadastro → verificação local de e-mail → login → perfil do investidor → criar agente → preparar → monitorar → simular ordem. O estado MONITORING permite processar intenções manuais; a geração autônoma de sinais está pendente.
+Cadastro → verificação local de e-mail → login → perfil do investidor → criar agente → preparar → monitorar → simular ordem. `POST /api/agents` só aceita modo SIMULATION. A troca para PAPER ou LIVE é `POST /api/agents/{id}/mode`. Sinais autônomos, ingestão de mercado e o worker de pesquisa ficam desligados por padrão.
 
 Para consultar o token do transporte de desenvolvimento, execute na raiz:
 
@@ -49,7 +49,7 @@ Para consultar o token do transporte de desenvolvimento, execute na raiz:
 uv run --project backend python scripts/show-mail.py
 ```
 
-SMTP não está conectado. Não há endpoint público para ler esses arquivos. Tokens expiram em 30 minutos e só funcionam uma vez. Ao confirmar MFA, as sessões são revogadas; aguarde o próximo código TOTP para entrar novamente. Recuperação de MFA ainda pendente.
+SMTP não está conectado. Não há endpoint público para ler esses arquivos. Tokens expiram em 30 minutos e só funcionam uma vez. Ao confirmar MFA, as sessões são revogadas; aguarde o próximo código TOTP para entrar novamente. `POST /api/auth/mfa/recover` desliga o MFA com um código de recuperação ainda não usado.
 
 ## Docker completo
 
@@ -91,12 +91,14 @@ E2E: mantenha API, web e worker ativos. Use `npx playwright install chromium` na
 
 ## Escopo
 
-- IMPLEMENTADO: autenticação, verificação local, reset, MFA, sessões, CSRF/origem, rate limit, questionário determinístico, agentes e estados, catálogo de pesquisa, risco por ordem/conta/agente, reservas concorrentes, idempotência, worker, posições, kill switch e auditoria encadeada.
-- SIMULADO: corretora interna, preço, capital e fills BUY integrais. Nenhuma estratégia homologada para uso real.
-- BLOQUEADO POR DEPENDÊNCIA EXTERNA: corretoras oficiais, fontes licenciadas de mercado, SMTP, KMS e provedores de IA.
-- PENDENTE: sinais autônomos, backtesting/laboratório multi-IA, vendas/fills parciais, reconciliação externa, risco completo, RLS/RBAC administrativo, conformidade completa, consentimentos, Expo/mobile, billing e produção.
+- SIMULAÇÃO: ledger local, `SYNTH-ETF` a 100 sem taxa, kill switch, risco e auditoria. O worker só preenche ordens SIMULATION.
+- PESQUISA: ciclo com backtest (walk-forward, regime, Monte Carlo, perturbação e penalidade por tentativas). O LLM só entra se houver transporte ou `LLM_API_KEY`. Um experimento aprovado grava uma versão nova da estratégia; a versão anterior não é alterada.
+- PAPER: despacho por `BrokerAdapter`, com caixa separado do caixa de simulação. Os testes usam um adapter falso. O código não chama a rede da Binance.
+- LIVE: a flag `live_trading_enabled` continua falsa. Promoção automática para no máximo `candidate`. LIVE exige aprovação humana, 30 dias e 30 fills paper daquela estratégia, e slippage dentro da tolerância. Alpaca e IBKR montam o pedido e não enviam sem cliente real. MetaTrader 5 só roda no Windows.
+- SANDBOX: limite de CPU e de memória no processo filho, mais um stub de socket. Isso não isola a rede do host.
+- PENDENTE: RLS/RBAC, consentimentos, conformidade, mobile, billing, produção e a divisão da interface. O Playwright desta jornada não foi executado nesta rodada.
 
-PAPER/LIVE são rejeitados por contrato e constraints; `ENVIRONMENT` de produção também é rejeitado. Não existe um botão que converta simulação em conta real.
+`ENVIRONMENT` de produção continua rejeitado. Não existe um botão que converta a simulação em conta real.
 
 ## Repositório e clonagem
 

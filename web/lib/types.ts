@@ -1,76 +1,40 @@
+import type { components, operations } from "./generated";
+
+type JsonOk<T> = T extends {
+  responses: { 200: { content: { "application/json": infer Body } } };
+}
+  ? Body
+  : unknown;
+
+export type Agent = components["schemas"]["AgentRow"];
+export type Strategy = components["schemas"]["CatalogItem"];
+export type Order = components["schemas"]["OrderRow"];
+export type Position = components["schemas"]["PositionRow"];
+export type Dashboard = components["schemas"]["DashboardView"];
+export type Profile = components["schemas"]["ProfileView"];
+export type Broker = components["schemas"]["BrokerRow"];
+export type Audit = components["schemas"]["AuditView"];
+export type Approval = components["schemas"]["ApprovalView"];
+export type Lesson = components["schemas"]["LessonRow"];
+export type LessonInput = components["schemas"]["LessonInput"];
+export type LessonUpdate = components["schemas"]["LessonUpdate"];
+
+/** OpenAPI leaves these identity responses unconstrained (`schema: {}`). */
+export type SessionBody = JsonOk<operations["session_info_api_auth_session_get"]>;
+export type SessionListBody = JsonOk<operations["sessions_api_auth_sessions_get"]>;
+export type MfaConfirmBody = JsonOk<operations["mfa_confirm_api_auth_mfa_confirm_post"]>;
+
 export type Session = {
   email: string;
   verified: boolean;
   mfa_enabled: boolean;
   csrf_token: string;
 };
-export type Agent = {
+
+export type SessionRow = {
   id: string;
-  name: string;
-  symbol: string;
-  capital: string;
-  state: string;
-  mode: string;
-  strategy_id: string;
-};
-export type Strategy = {
-  id: string;
-  name: string;
-  version: string;
-  code_hash: string;
-  status: string;
-  description: string;
-};
-export type Order = {
-  id: string;
-  symbol: string;
-  quantity: string;
-  price: string;
-  state: string;
   created_at: string;
+  expires_at: string;
 };
-export type Position = {
-  id: string;
-  agent_id: string;
-  symbol: string;
-  quantity: string;
-  cost: string;
-};
-export type Dashboard = {
-  account: {
-    cash: string;
-    currency: string;
-    mode: string;
-    killed: boolean;
-    max_order: string;
-    max_exposure: string;
-  };
-  equity: string;
-  exposure: string;
-  orders: Order[];
-  positions: Position[];
-};
-export type Profile = {
-  answers: Record<string, string | number>;
-  result: {
-    eligible: boolean;
-    tolerance_score: number;
-    capacity_score: number;
-    effective_score: number;
-    region: string;
-    modalities: string[];
-  };
-};
-export type Broker = { id: string; status: string; capabilities: string[] };
-export type SessionRow = { id: string; created_at: string; expires_at: string };
-export type Audit = {
-  verified: boolean;
-  events: {
-    id: string;
-    sequence: number;
-    kind: string;
-    created_at: string;
-    event_hash: string;
-    payload: unknown;
-  }[];
-};
+
+export type { components, operations, paths } from "./generated";

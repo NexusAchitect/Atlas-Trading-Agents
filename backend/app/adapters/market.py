@@ -1,0 +1,27 @@
+class MarketAdapter:
+    def fetch_ohlcv(
+        self, symbol: str, timeframe: str, limit: int = 500, since: int | None = None
+    ) -> list[list]:
+        raise NotImplementedError
+
+
+class CcxtMarket(MarketAdapter):
+    def __init__(self, exchange_id: str = "binance", testnet: bool = True, client=None):
+        self.exchange_id = exchange_id
+        self.testnet = testnet
+        self.client = client
+
+    def _exchange(self):
+        if self.client is not None:
+            return self.client
+        import ccxt
+
+        exchange = getattr(ccxt, self.exchange_id)({"enableRateLimit": True})
+        if self.testnet and hasattr(exchange, "set_sandbox_mode"):
+            exchange.set_sandbox_mode(True)
+        return exchange
+
+    def fetch_ohlcv(
+        self, symbol: str, timeframe: str, limit: int = 500, since: int | None = None
+    ) -> list[list]:
+        return self._exchange().fetch_ohlcv(symbol, timeframe, since=since, limit=limit)
