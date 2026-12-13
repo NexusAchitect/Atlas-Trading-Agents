@@ -831,4 +831,14 @@ footer {
   flex-wrap: wrap;
   gap: 12px;
 }
+.dusk table.experiments td,
+.dusk table.experiments th {
+  vertical-align: top;
+  padding-right: 16px;
+}
+.dusk table.experiments ul {
+  list-style: disc;
+  margin: 0;
+  padding-left: 18px;
+}
 

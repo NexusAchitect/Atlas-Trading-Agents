@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   output: "standalone",
   devIndicators: false,
+  // The /api rewrite gives up after 30 s by default; a research cycle
+  // (generator, auditor and backtest in one request) can take longer.
+  experimental: { proxyTimeout: 180_000 },
   async rewrites() {
     return [
       {

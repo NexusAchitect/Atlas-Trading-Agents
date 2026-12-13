@@ -500,6 +500,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/research/propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Propose Research */
+        post: operations["propose_research_api_research_propose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/research/experiments": {
         parameters: {
             query?: never;
@@ -782,6 +799,8 @@ export interface components {
             strategy_id: string;
             /** Status */
             status: string;
+            experiment: components["schemas"]["ExperimentEvidence"] | null;
+            paper: components["schemas"]["PaperGateView"];
         } & {
             [key: string]: unknown;
         };
@@ -962,6 +981,19 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** ExperimentEvidence */
+        ExperimentEvidence: {
+            /** Status */
+            status: string;
+            /** Equity */
+            equity: string | null;
+            /** Drawdown */
+            drawdown: string | null;
+            /** Reasons */
+            reasons: string[];
+        } & {
+            [key: string]: unknown;
+        };
         /** ExperimentView */
         ExperimentView: {
             /** Id */
@@ -974,6 +1006,8 @@ export interface components {
             } | null;
             /** Hypothesis */
             hypothesis?: string | null;
+            /** Origin */
+            origin?: string | null;
             /** Code Hash */
             code_hash?: string | null;
             /** Created At */
@@ -1201,6 +1235,15 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** PaperGateView */
+        PaperGateView: {
+            /** Filled Trades */
+            filled_trades: number;
+            /** Window Met */
+            window_met: boolean;
+        } & {
+            [key: string]: unknown;
+        };
         /** PortfolioView */
         PortfolioView: {
             /** Accepted */
@@ -1281,6 +1324,13 @@ export interface components {
             result: components["schemas"]["SuitabilityView"];
         } & {
             [key: string]: unknown;
+        };
+        /** ProposeInput */
+        ProposeInput: {
+            /** Context */
+            context?: {
+                [key: string]: unknown;
+            };
         };
         /** RecoverInput */
         RecoverInput: {
@@ -2364,6 +2414,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    propose_research_api_research_propose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

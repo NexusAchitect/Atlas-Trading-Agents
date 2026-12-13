@@ -37,4 +37,37 @@ export type SessionRow = {
   expires_at: string;
 };
 
+/**
+ * Hand-written: the backend declares `result` as a free dict, so the contract
+ * does not type its keys. Nothing enforces this shape (older rows keep the
+ * auditor reply as plain text); read it through `lib/research.ts`.
+ */
+export type AuditorVerdict = {
+  verdict: "approve" | "reject";
+  defects: string[];
+};
+
+export type ExperimentResult = {
+  reasons?: string[];
+  passed?: boolean;
+  equity?: string;
+  drawdown?: string;
+  attempts?: number;
+  windows?: number;
+  regime?: string;
+  detail?: string;
+  strategy_id?: string;
+  auditor?: AuditorVerdict;
+};
+
+/**
+ * Row of `GET /research/experiments` and response of `POST /research/run` and
+ * `POST /research/propose`. Queued rows come with an empty result.
+ */
+export type Experiment = components["schemas"]["ExperimentView"] & {
+  result?: ExperimentResult | null;
+};
+export type ResearchInput = components["schemas"]["ResearchInput"];
+export type ProposeInput = components["schemas"]["ProposeInput"];
+
 export type { components, operations, paths } from "./generated";
