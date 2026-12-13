@@ -473,6 +473,27 @@ def test_paper_live_gates_and_adapters(client, monkeypatch):
                 created_at=now() - timedelta(days=31),
             )
         )
+    # Real money needs the strategy's own backtest: without it the drift that takes the money
+    # back cannot be measured, so the approval is refused until that experiment exists.
+    unmeasured = client.post(
+        "/api/approvals", json={"strategy_id": "synthetic-trend-v1", "confirm": "APPROVE_LIVE"}
+    )
+    assert (unmeasured.status_code, unmeasured.json()["detail"]) == (409, "NO_BASELINE")
+    with SessionLocal.begin() as db:
+        user = db.scalar(select(User).where(User.email == "live@example.com"))
+        db.add(
+            Experiment(
+                tenant_id=user.tenant_id,
+                hypothesis="baseline of the fixture",
+                hypothesis_fp="fp-live-fixture",
+                code="",
+                code_hash="",
+                params={},
+                result={"equity": "1100", "drawdown": "0.01", "returns": ["0.01", "0.02"]},
+                status="robust",
+                strategy_id="synthetic-trend-v1",
+            )
+        )
     approved = client.post(
         "/api/approvals", json={"strategy_id": "synthetic-trend-v1", "confirm": "APPROVE_LIVE"}
     )
@@ -480,7 +501,12 @@ def test_paper_live_gates_and_adapters(client, monkeypatch):
     evidence = approved.json()
     assert evidence["strategy_id"] == "synthetic-trend-v1"
     assert evidence["status"] == "live_min"
-    assert evidence["experiment"] is None
+    assert evidence["experiment"] == {
+        "status": "robust",
+        "equity": "1100",
+        "drawdown": "0.01",
+        "reasons": [],
+    }
     assert evidence["paper"]["filled_trades"] == 30
     assert evidence["paper"]["window_met"] is True
     promoted = client.post(

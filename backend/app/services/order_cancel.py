@@ -4,16 +4,19 @@ from sqlalchemy.orm import Session
 
 from app.adapters.base import BrokerError
 from app.models import Order
+from app.services import broker_access
 from app.services.audit import audit
-from app.services.dispatch import resolve_broker
+from app.services.broker_book import EXTERNAL, WORKING
 from app.services.order_sync import FINAL, withdraw
-from app.services.paper_book import WORKING
 from app.services.risk_gate import lock_account, owned_agent
+
+NO_CREDENTIAL = "Broker credentials are missing"
+BROKER_FAILED = "Broker request failed"
 
 
 def cancel_order(db: Session, tenant: str, order_id: str, actor: str) -> Order:
-    """Cancel an open order. Only a PAPER order that may be at the broker contacts it; a LIVE
-    order is never sent in this version, so it is only ever cancelled while still queued."""
+    """Cancel an open order. A PAPER or LIVE order that is, or may be, at the broker is only
+    closed here once the broker confirms it; one that never left is closed locally."""
     account = lock_account(db, tenant)
     order = db.scalar(
         select(Order).where(Order.id == order_id, Order.tenant_id == tenant).with_for_update()
@@ -22,16 +25,20 @@ def cancel_order(db: Session, tenant: str, order_id: str, actor: str) -> Order:
         raise HTTPException(404, "Order not found")
     if order.state in FINAL:
         raise HTTPException(409, "Order is not open")
-    at_broker = order.mode == "PAPER" and (order.state in WORKING or order.submitted_at is not None)
+    at_broker = order.mode in EXTERNAL and (
+        order.state in WORKING or order.submitted_at is not None
+    )
     if at_broker:
-        broker = resolve_broker(db, tenant, "PAPER")
+        broker, _missing = broker_access.route(db, tenant, order.mode)
+        if broker is None:
+            raise HTTPException(409, NO_CREDENTIAL)
         agent = owned_agent(db, tenant, order.agent_id)
         try:
-            closed = broker is not None and withdraw(db, account, agent, order, broker, "CANCELLED")
+            closed = withdraw(db, account, agent, order, broker, "CANCELLED")
         except BrokerError as error:
-            raise HTTPException(502, "Broker request failed") from error
+            raise HTTPException(502, BROKER_FAILED) from error
         if not closed:
-            raise HTTPException(502, "Broker request failed")
+            raise HTTPException(502, BROKER_FAILED)
     elif order.state == "QUEUED" or order.mode == "SIMULATION":
         order.state = "CANCELLED"
     else:

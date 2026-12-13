@@ -13,6 +13,7 @@ class OrderRequest:
     quantity: Decimal
     price: Decimal
     mode: str
+    kind: str = "limit"
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,19 @@ class OrderMissing(BrokerError):
 
 class BrokerAdapter:
     name = "base"
+
+    def serves(self, mode: str) -> bool:
+        """Whether this connection may carry orders of `mode`. Nothing, unless overridden."""
+        del mode
+        return False
+
+    def permissions(self) -> dict[str, bool]:
+        """What the API key is allowed to do, as the broker itself reports it."""
+        raise BrokerUnavailable(self.name)
+
+    def sellable(self, symbol: str, quantity: Decimal) -> Decimal:
+        """How much of `quantity` the account can really sell now, in the broker's lot."""
+        raise BrokerUnavailable(self.name)
 
     def submit(self, order: OrderRequest) -> BrokerOrder:
         raise BrokerUnavailable(self.name)

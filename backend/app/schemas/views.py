@@ -70,6 +70,9 @@ class OrderDetail(View):
     slippage_bps: Decimal
     created_at: datetime
     submitted_at: datetime | None
+    purpose: str
+    reasons: list[str] | None
+    reason_detail: str | None
 
 
 class CancelView(View):
@@ -79,8 +82,13 @@ class CancelView(View):
 
 
 class KillResult(View):
+    """`orders_cancelled` were confirmed closed at the broker during the pause;
+    `orders_pending` could not be confirmed yet and keep being withdrawn by the worker."""
+
     killed: bool
     positions_closed: bool | None = None
+    orders_cancelled: int | None = None
+    orders_pending: int | None = None
 
 
 class PositionRow(View):
@@ -90,6 +98,7 @@ class PositionRow(View):
     quantity: Decimal
     cost: Decimal
     realized: Decimal | None = None
+    mode: str | None = None
 
 
 class DashboardView(View):

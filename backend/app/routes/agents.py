@@ -8,7 +8,6 @@ from app.db import get_db
 from app.domain.suitability import assess
 from app.models import (
     Agent,
-    Approval,
     BrokerCredential,
     Order,
     Position,
@@ -20,7 +19,7 @@ from app.routes.serialize import record
 from app.schemas import AgentInput, AgentUpdate, ModeInput, ProfileInput, Transition
 from app.schemas.views import AgentRow, ModeView
 from app.services.audit import audit
-from app.services.lifecycle import live_blockers
+from app.services.lifecycle import live_approval, live_blockers
 from app.services.security import current_user, verified_user
 from app.services.signals import notional_cap
 from app.services.trading import EXECUTABLE, lock_account, owned_agent
@@ -164,19 +163,23 @@ def set_mode(
             for item in live_blockers(db, user.tenant_id, agent.strategy_id)
             if item != "HUMAN_APPROVAL"
         ]
-        approved = db.scalar(
-            select(Approval).where(
-                Approval.tenant_id == user.tenant_id,
-                Approval.strategy_id == agent.strategy_id,
-                Approval.decision == "APPROVE_LIVE",
-            )
-        )
-        if approved is None:
+        if live_approval(db, user.tenant_id, agent.strategy_id) is None:
             blockers.append("HUMAN_APPROVAL")
         if blockers:
             raise HTTPException(409, ",".join(blockers))
         cap = notional_cap(lock_account(db, user.tenant_id).live_step)
-        if agent.capital > cap:
+        others = sum(
+            db.scalars(
+                select(Agent.capital).where(
+                    Agent.tenant_id == user.tenant_id,
+                    Agent.mode == "LIVE",
+                    Agent.state != "ARCHIVED",
+                    Agent.id != agent.id,
+                )
+            ),
+            Decimal(0),
+        )
+        if agent.capital + others > cap:
             raise HTTPException(422, "Capital is above the current live step")
     else:
         credential = db.scalar(

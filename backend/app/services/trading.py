@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.domain import strategy
 from app.models import StrategySource, StrategyVersion
-from app.services.dispatch import process_order, resolve_broker, submit_external
+from app.services.broker_access import resolve_broker
+from app.services.dispatch import process_order, submit_external
 from app.services.ledger import apply_fill
 from app.services.risk_gate import EXECUTABLE, lock_account, owned_agent, risk_check
 

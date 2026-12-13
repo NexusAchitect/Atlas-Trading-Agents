@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.models import Agent, Lesson
 from app.services.baseline import backtest_returns
 from app.services.memory import add_lesson
-from app.services.paper_trades import closed_trades
+from app.services.round_trips import closed_trades
 
 SLIPPAGE_LIMIT_BPS = Decimal(25)
 LOSS_MARGIN = Decimal("0.5")
@@ -14,10 +14,13 @@ LOSS_FLOOR = Decimal("0.005")
 PLACES = Decimal("0.00000001")
 
 
-def slippage_bps(expected: Decimal, realized: Decimal) -> Decimal:
+def slippage_bps(expected: Decimal, realized: Decimal, side: str = "BUY") -> Decimal:
+    """Signed slippage: positive when the fill was worse than expected (a BUY above the price,
+    a SELL below it), negative when it was better."""
     if expected <= 0:
         return Decimal(0)
-    return abs(realized - expected) / expected * Decimal(10000)
+    adverse = realized - expected if side == "BUY" else expected - realized
+    return adverse / expected * Decimal(10000)
 
 
 def loss_limit(returns: list[Decimal]) -> Decimal | None:
@@ -29,10 +32,11 @@ def loss_limit(returns: list[Decimal]) -> Decimal | None:
     return worst - max(abs(worst) * LOSS_MARGIN, LOSS_FLOOR)
 
 
-def review_closed(db: Session, tenant: str, agent: Agent) -> int:
-    """One `live` lesson per closed paper trade that lost more than the backtest expected or
-    slipped past the limit. The trade's last execution is the evidence, so it is never repeated."""
-    trades = closed_trades(db, tenant, [agent.id])
+def review_closed(db: Session, tenant: str, agent: Agent, mode: str = "PAPER") -> int:
+    """One `live` lesson per closed trade of the book of `mode` that lost more than the backtest
+    expected or slipped past the limit. The trade's last execution is the evidence, so it is
+    never repeated."""
+    trades = closed_trades(db, tenant, [agent.id], mode)
     if not trades:
         return 0
     reviewed = set(
@@ -67,7 +71,7 @@ def review_closed(db: Session, tenant: str, agent: Agent) -> int:
             tenant,
             "guidance",
             {"symbol": trade.symbol, "strategy_id": agent.strategy_id},
-            "Trade em paper fora do esperado pelo backtest",
+            f"Trade em {'capital real' if mode == 'LIVE' else 'paper'} fora do esperado pelo backtest",
             "; ".join(causes),
             "revalidate",
             "live",

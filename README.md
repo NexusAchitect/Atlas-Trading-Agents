@@ -75,13 +75,13 @@ Se o comando falhar, a pesquisa com código gerado falha fechado (`isolation una
 
 ### Paper na testnet da Binance (opcional)
 
-Um agente em PAPER envia ordens limite para a testnet spot da Binance pelo `CcxtBroker`. Salve a chave e o segredo **da testnet** em `POST /api/brokers/credentials` (modo `PAPER`, venue `binance`) e troque o agente para PAPER em `POST /api/agents/{id}/mode`. O worker envia, acompanha até um estado final, reconcilia, revisa os trades fechados e mede o desvio. LIVE continua sem enviar nada.
+Um agente em PAPER envia ordens limite para a testnet spot da Binance pelo `CcxtBroker`. Salve a chave e o segredo **da testnet** em `POST /api/brokers/credentials` (modo `PAPER`, venue `binance`) e troque o agente para PAPER em `POST /api/agents/{id}/mode`. O worker envia, acompanha até um estado final, reconcilia, revisa os trades fechados e mede o desvio. Uma ordem PAPER só sai por uma credencial PAPER e só para a testnet.
 
 | Variável | Padrão | Efeito |
 |---|---|---|
-| `ORDER_TTL_SECONDS` | `300` | Ordem PAPER sem estado final depois desse tempo é cancelada na corretora e, confirmado o cancelamento, vira `EXPIRED`. |
-| `PAPER_POLL_SECONDS` | `5` | Intervalo entre consultas à corretora sobre ordens abertas e entre novas tentativas de um envio sem resposta. Ordem nova sai na passada seguinte do worker. |
-| `RECONCILE_INTERVAL_SECONDS` | `60` | Intervalo entre reconciliações de saldo, posições e ordens abertas. |
+| `ORDER_TTL_SECONDS` | `300` | Ordem PAPER ou LIVE sem estado final depois desse tempo é cancelada na corretora e, confirmado o cancelamento, vira `EXPIRED`. Ordem LIVE que ficou esse tempo na fila sem sair também expira (`QUEUE_TIMEOUT`). |
+| `PAPER_POLL_SECONDS` | `5` | Intervalo entre consultas à corretora sobre ordens abertas (PAPER e LIVE) e entre novas tentativas de um envio PAPER sem resposta. Ordem nova sai na passada seguinte do worker. |
+| `RECONCILE_INTERVAL_SECONDS` | `60` | Intervalo entre reconciliações de saldo, posições e ordens abertas, de cada livro. |
 
 Para conferir o caminho real com as suas chaves de testnet, na pasta `backend`:
 
@@ -90,6 +90,33 @@ BINANCE_TESTNET_KEY=... BINANCE_TESTNET_SECRET=... PYTHONPATH=. uv run python ..
 ```
 
 O script usa o mesmo `CcxtBroker` do worker, recusa-se a continuar se o modo sandbox não estiver ativo, envia uma ordem longe do mercado, confirma `SUBMITTED`, cancela e confirma; depois envia uma ordem pequena que executa, confirma `FILLED` e mostra taxa e saldo. Sai com código diferente de zero em qualquer falha. `VERIFY_SYMBOL` troca o par (padrão `BTC/USDT`). **Esse script não foi executado nesta entrega** (não havia chaves): o caminho PAPER foi verificado só contra uma Binance emulada dentro do cliente ccxt real, sem rede.
+
+### Capital real em degraus (desligado por padrão)
+
+`LIVE_TRADING_ENABLED` nasce `false` e nada no código liga essa flag. Com ela desligada, nenhuma ordem LIVE chega à corretora, a aprovação para LIVE é recusada e o livro real não é lido nem reconciliado. Só a Binance spot é suportada; Alpaca e IBKR não enviam.
+
+O caminho de uma estratégia até o dinheiro real:
+
+1. `robust` → `paper` (30 fills paper) → `candidate` (30 dias de paper e slippage dentro de 25 bps). Isso o worker faz sozinho.
+2. Uma pessoa aprova em `POST /api/approvals` com `APPROVE_LIVE`. A estratégia vira `live_min` e o degrau 0 abre com USD 100. Só uma estratégia por conta opera capital real de cada vez, e ela precisa ter o próprio backtest gravado.
+3. A chave LIVE é salva em `POST /api/brokers/credentials` (modo `LIVE`). O Atlas pergunta as permissões à Binance e recusa a chave se ela puder sacar ou transferir, ou se as permissões não puderem ser lidas.
+4. O agente é trocado para LIVE em `POST /api/agents/{id}/mode`. O capital dos agentes LIVE precisa caber no degrau.
+5. Depois de 20 trades reais fechados e 14 dias no degrau, com resultado positivo e drawdown de até 10%, o worker cria uma proposta de subida. O teto só sobe quando a pessoa confirma em `POST /api/approvals/{id}/decision` com `APPROVE_STEP`. A escada é USD 100, 500, 2.000 e 10.000.
+6. O recuo é automático: drawdown do degrau acima de 10%, desvio dos trades reais em relação ao backtest, rebaixamento da estratégia ou `REJECT_LIVE` levam o degrau a zero, o agente a PAPER e a estratégia a `paper`. **O recuo não vende as posições reais.**
+
+A cada envio LIVE todas as travas são refeitas; qualquer uma fechada rejeita a ordem sem chamar a corretora. `GET /api/capital` mostra a escada, o degrau, a proposta pendente e, por estratégia, o que bloqueia a aprovação e o que bloqueia o envio. `GET /api/operation/live` mostra a reconciliação do livro real.
+
+A pausa de emergência (`POST /api/risk/kill`) bloqueia novos envios e cancela na corretora as ordens abertas, PAPER e LIVE. Ela não vende posições reais. Zerar as posições reais é outra ação, `POST /api/risk/flatten` com `{"confirm": "CLOSE_LIVE_POSITIONS"}`: uma ordem a mercado por posição, que sai mesmo com a conta pausada ou a estratégia recuada, mas não com a flag desligada.
+
+**Antes de ligar a flag, o dono do projeto precisa fazer, nesta ordem:**
+
+1. Ensaiar a restauração do banco: `ATLAS_BACKUP_EXECUTE=1 DATABASE_URL=... scripts/backup-db.sh var/backups/atlas.dump` e depois, em um banco de ensaio, `ATLAS_BACKUP_EXECUTE=1 ATLAS_BACKUP_MODE=restore DATABASE_URL=<banco de ensaio> scripts/backup-db.sh var/backups/atlas.dump`. Aqui `DATABASE_URL` vai no formato do `pg_dump` (`postgresql://usuario:senha@host:porta/banco`, sem `+psycopg`). Sem `ATLAS_BACKUP_EXECUTE=1` o script só mostra o comando.
+2. Definir `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` em `backend/.env` e confirmar que um alerta de verdade chega ao celular: acionar a pausa de emergência em simulação envia "Kill switch activated". Sem os dois, o envio LIVE é recusado com `ALERTS_OFF`.
+3. Criar na Binance uma chave só de leitura e negociação spot, **sem saque e sem transferência interna**, de preferência com restrição de IP. Na conta, deixar o pagamento de taxas em BNB ligado e manter um saldo pequeno de BNB: taxa cobrada no ativo comprado trava novas compras (`FEE_IN_BASE`).
+4. Não operar à mão na mesma conta da Binance, nem depositar ou sacar com o Atlas ligado: a reconciliação trata isso como divergência e para o livro real.
+5. Só então pôr `LIVE_TRADING_ENABLED=true` em `backend/.env` e reiniciar a API e o worker. Ninguém mais faz esse passo.
+
+Em caso de problema: pausar primeiro (`/risk/kill`), conferir as posições em `GET /api/capital` e na corretora, e só então zerar (`/risk/flatten`). Limitações conhecidas estão em [Riscos](docs/RISKS.md).
 
 ## Docker completo
 
@@ -134,11 +161,11 @@ E2E: mantenha API, web e worker ativos. Use `npx playwright install chromium` na
 - SIMULAÇÃO: ledger local, `SYNTH-ETF` a 100 sem taxa, kill switch, risco e auditoria. O worker só preenche ordens SIMULATION.
 - PESQUISA: ciclo com backtest (walk-forward, regime, Monte Carlo, perturbação e penalidade por tentativas). O LLM só entra se houver transporte ou `LLM_API_KEY`: o gerador propõe hipótese e código em JSON validado e o auditor devolve um veredito estruturado. Com `RESEARCH_WORKER=true` o worker propõe, audita, testa e publica sozinho. Um experimento aprovado grava uma versão nova da estratégia, sempre `simulation_only`; a versão anterior não é alterada.
 - PAPER: ordens limite na testnet spot da Binance pelo `CcxtBroker`, com caixa separado do caixa de simulação. Cada ordem é acompanhada até `FILLED`, `CANCELLED`, `EXPIRED` ou `REJECTED`; o fill entra pela diferença, com a taxa real. O livro local é reconciliado com saldo, posições e ordens da corretora, e o desvio só rebaixa a estratégia do próprio agente depois de 10 trades fechados. Os testes põem uma Binance emulada dentro do cliente ccxt real; nenhuma chamada foi feita à rede da Binance nesta entrega.
-- LIVE: a flag `live_trading_enabled` continua falsa. Promoção automática para no máximo `candidate`. LIVE exige aprovação humana, 30 dias e 30 fills paper daquela estratégia, e slippage dentro da tolerância. Alpaca e IBKR montam o pedido e não enviam sem cliente real. MetaTrader 5 só roda no Windows.
+- LIVE: a flag `live_trading_enabled` continua falsa por padrão e só o dono a liga. Com ela ligada, ordens limite spot saem para a Binance de produção por uma credencial LIVE sem permissão de saque, dentro do teto do degrau (USD 100, 500, 2.000, 10.000). Promoção automática para no máximo `candidate`; LIVE exige aprovação humana, 30 dias e 30 fills paper daquela estratégia e slippage dentro da tolerância; cada subida de degrau exige confirmação; o recuo é automático. O caminho foi verificado só contra uma Binance emulada: nenhuma ordem real foi enviada nesta entrega. Alpaca e IBKR montam o pedido e não enviam. MetaTrader 5 só roda no Windows.
 - SANDBOX: código de estratégia não embutido roda dentro do `bwrap`, sem rede e sem acesso ao home ou ao repositório, com limite de CPU e de memória. Sem `bwrap` utilizável ele falha fechado. Não é barreira contra exploit de kernel; veja [Riscos](docs/RISKS.md).
 - PENDENTE: RLS/RBAC, consentimentos, conformidade, mobile, billing, produção e a divisão da interface. O Playwright desta jornada não foi executado nesta rodada.
 
-`ENVIRONMENT` de produção continua rejeitado. Não existe um botão que converta a simulação em conta real.
+`ENVIRONMENT` de produção continua rejeitado: o capital real em degraus é para uso pessoal, em uma máquina que não fica exposta à internet. Não existe um botão que converta a simulação em conta real.
 
 ## Repositório e clonagem
 

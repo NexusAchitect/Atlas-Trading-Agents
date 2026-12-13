@@ -51,6 +51,10 @@ class Lesson(Base):
 
 
 class Approval(Base):
+    """A decision about one strategy. `status` is PENDING while a step proposal waits for the
+    owner, CONFIRMED once a person decided in favour, DECLINED when the owner refused it,
+    REVOKED when a retreat or a later rejection withdrew it, VOID when it lost its ground."""
+
     __tablename__ = "approvals"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
@@ -58,6 +62,11 @@ class Approval(Base):
     actor_id: Mapped[str] = mapped_column(String(36))
     decision: Mapped[str] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    status: Mapped[str] = mapped_column(String(12), default="CONFIRMED")
+    step: Mapped[int | None] = mapped_column(Integer)
+    evidence: Mapped[dict | None] = mapped_column(JSON)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[str | None] = mapped_column(String(36))
 
 
 class SignalEmission(Base):

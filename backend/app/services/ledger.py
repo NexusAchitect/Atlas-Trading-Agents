@@ -43,6 +43,7 @@ def _position(db: Session, order: Order) -> Position | None:
             Position.tenant_id == order.tenant_id,
             Position.agent_id == order.agent_id,
             Position.symbol == order.symbol,
+            Position.mode == order.mode,
         )
     )
 
@@ -55,6 +56,7 @@ def _open_position(db: Session, account: Account, order: Order) -> Position:
             account_id=account.id,
             agent_id=order.agent_id,
             symbol=order.symbol,
+            mode=order.mode,
             quantity=Decimal(0),
             cost=Decimal(0),
         )
@@ -81,7 +83,11 @@ def _book(
     mark = account.cash + sum(
         (
             item.cost
-            for item in db.scalars(select(Position).where(Position.account_id == account.id))
+            for item in db.scalars(
+                select(Position).where(
+                    Position.account_id == account.id, Position.mode == "SIMULATION"
+                )
+            )
         ),
         Decimal(0),
     )

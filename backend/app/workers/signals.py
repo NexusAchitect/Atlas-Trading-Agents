@@ -4,14 +4,25 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Agent, Candle, Execution, Instrument, Order, Position, StrategySource, uid
+from app.services.live_exits import enqueue
 from app.services.market_data import quote
 from app.services.signals import intents_for, remember
 from app.services.trading import lock_account, risk_check
 
 
-def mandatory_exit(db: Session, agent: Agent, price: Decimal) -> list[dict]:
+def mandatory_exit(
+    db: Session, agent: Agent, price: Decimal, mode: str | None = None
+) -> list[dict]:
+    """Stop, target or maximum holding time on one book. The agent's own book when `mode` is
+    omitted, so a simulation or paper agent is unchanged. Real exits pass `LIVE` and keep
+    watching that book after the agent has gone back to paper."""
+    book = agent.mode if mode is None else mode
     position = db.scalar(
-        select(Position).where(Position.agent_id == agent.id, Position.symbol == agent.symbol)
+        select(Position).where(
+            Position.agent_id == agent.id,
+            Position.symbol == agent.symbol,
+            Position.mode == book,
+        )
     )
     if position is None or position.quantity <= 0 or price <= 0:
         return []
@@ -25,7 +36,7 @@ def mandatory_exit(db: Session, agent: Agent, price: Decimal) -> list[dict]:
     opened = db.scalar(
         select(func.min(Execution.created_at))
         .join(Order, Order.id == Execution.order_id)
-        .where(Order.agent_id == agent.id, Order.symbol == agent.symbol)
+        .where(Order.agent_id == agent.id, Order.symbol == agent.symbol, Order.mode == book)
     )
     if opened is None:
         return []
@@ -51,8 +62,12 @@ def emit(db: Session) -> int:
             continue
         bar_time, intents = intents_for(db, agent, source.source)
         forced = mandatory_exit(db, agent, price)
-        if forced:
+        if forced and agent.mode != "LIVE":
             intents = forced
+        elif forced:
+            # The same stop on a real position is a market EXIT, queued below. A limit sell
+            # here would reserve the quantity and the exit would not leave.
+            intents = []
         account = lock_account(db, agent.tenant_id)
         for intent in intents:
             side = str(intent.get("side", "BUY"))
@@ -76,4 +91,4 @@ def emit(db: Session) -> int:
                 )
             )
             created += 1
-    return created
+    return created + enqueue(db)

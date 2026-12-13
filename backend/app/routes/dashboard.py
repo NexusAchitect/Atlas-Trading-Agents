@@ -38,7 +38,7 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
             "symbol": "SYNTH-ETF",
             "price": SYNTHETIC_PRICE,
         },
-        "positions": [record(p, "id agent_id symbol quantity cost") for p in positions],
+        "positions": [record(p, "id agent_id symbol quantity cost mode") for p in positions],
         "orders": [
             record(o, "id agent_id symbol side quantity price state mode correlation_id created_at")
             for o in orders

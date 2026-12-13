@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.routes.approvals import router as approvals_router
 from app.routes.brokers import router as brokers_router
+from app.routes.capital import router as capital_router
 from app.routes.market import router as market_router
 from app.routes.memory import router as memory_router
 from app.routes.operation import router as operation_router
@@ -17,5 +18,6 @@ for item in (
     approvals_router,
     portfolio_router,
     operation_router,
+    capital_router,
 ):
     router.include_router(item)

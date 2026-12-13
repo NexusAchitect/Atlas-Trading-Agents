@@ -474,16 +474,26 @@ def test_lesson_lock_and_approval_reason(client, monkeypatch):
         assert lesson.kind == "lock"
         assert lesson.summary == "Não usar barras futuras"
         tenant = db.scalar(select(User)).tenant_id
-        cycle(db, tenant, "reason hypothesis", CODE, _bars([1]))
+        published = cycle(db, tenant, "reason hypothesis", CODE, _bars([1]))
+        strategy_id = published.result["strategy_id"]
         db.commit()
-    decision = client.post(
+    # The evidence shown is the experiment of the strategy being decided, never another one:
+    # the built-in fixture has no experiment of its own.
+    unrelated = client.post(
         "/api/approvals",
         json={"strategy_id": "synthetic-trend-v1", "confirm": "REJECT_LIVE"},
     )
+    assert unrelated.status_code == 200, unrelated.text
+    assert unrelated.json()["status"] == "SIMULATION_ONLY"
+    assert unrelated.json()["experiment"] is None
+    decision = client.post(
+        "/api/approvals",
+        json={"strategy_id": strategy_id, "confirm": "REJECT_LIVE"},
+    )
     assert decision.status_code == 200, decision.text
     body = decision.json()
-    assert body["strategy_id"] == "synthetic-trend-v1"
-    assert body["status"] == "SIMULATION_ONLY"
+    assert body["strategy_id"] == strategy_id
+    assert body["status"] == "robust"
     assert body["experiment"]["status"] == "robust"
     assert Decimal(body["experiment"]["equity"]) == Decimal("1100")
     assert Decimal(body["experiment"]["drawdown"]) == Decimal("0.01")
@@ -491,8 +501,14 @@ def test_lesson_lock_and_approval_reason(client, monkeypatch):
     assert body["paper"]["filled_trades"] == 0
     assert body["paper"]["window_met"] is False
     with SessionLocal() as db:
-        event = db.scalar(select(AuditEvent).where(AuditEvent.kind == "strategy.approval"))
-        assert event.payload["experiment"]["equity"] == "1100"
+        events = {
+            event.payload["strategy_id"]: event.payload
+            for event in db.scalars(
+                select(AuditEvent).where(AuditEvent.kind == "strategy.approval")
+            )
+        }
+        assert events[strategy_id]["experiment"]["equity"] == "1100"
+        assert events["synthetic-trend-v1"]["experiment"] is None
 
 
 def test_price_band_concentration_and_day_roll(client):
@@ -567,7 +583,7 @@ def test_paper_dispatch_reconcile_and_drift(client, monkeypatch):
         seen["reconcile"] += 1
         return real_reconcile(db, tenant, broker)
 
-    monkeypatch.setattr("app.workers.paper.reconcile", wrapped)
+    monkeypatch.setattr("app.workers.execution.reconcile", wrapped)
     assert maintain() == 1
     assert seen["reconcile"] == 1
     with SessionLocal() as db:

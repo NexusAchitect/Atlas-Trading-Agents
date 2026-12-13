@@ -3,110 +3,35 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters.brokers import (
-    AlpacaBroker,
-    BrokerAdapter,
-    BrokerOrder,
-    BrokerRejected,
-    CcxtBroker,
-    DuplicateOrder,
-    IbkrBroker,
-    OrderRequest,
-)
-from app.models import Account, Agent, BrokerCredential, Instrument, Order, Position, now
-from app.services.alerts import notify
+from app.adapters.brokers import BrokerAdapter, BrokerOrder, BrokerRejected, DuplicateOrder
+from app.adapters.brokers import OrderRequest as BrokerRequest
+from app.config import settings
+from app.models import Account, Agent, Order, now
+from app.services import broker_access
+from app.services.alerts import notify, notify_mode
 from app.services.audit import audit
+from app.services.broker_book import EXTERNAL, sync_baseline
 from app.services.ledger import apply_fill, fill_cost
-from app.services.order_sync import settle
-from app.services.paper_book import WORKING, pair, sync_baseline
+from app.services.order_guards import book_guards
+from app.services.order_sync import close, overdue, settle
 from app.services.risk_gate import lock_account, owned_agent, risk_check
-from app.services.security import cipher
-
-BROKER_FACTORY = None
-_brokers: dict[tuple[str, str], tuple[tuple[str, str, str], BrokerAdapter]] = {}
 
 
-def resolve_broker(
-    db: Session, tenant: str, mode: str, venue: str = "binance"
-) -> BrokerAdapter | None:
-    if BROKER_FACTORY is not None:
-        return BROKER_FACTORY(db, tenant, mode)
-    credential = db.scalar(
-        select(BrokerCredential).where(
-            BrokerCredential.tenant_id == tenant,
-            BrokerCredential.mode == mode,
-            BrokerCredential.venue == venue,
-        )
-    )
-    if credential is None:
-        credential = db.scalar(
-            select(BrokerCredential).where(
-                BrokerCredential.tenant_id == tenant, BrokerCredential.mode == mode
-            )
-        )
-    if credential is None:
-        return None
-    stamp = (credential.venue, credential.key_cipher, credential.secret_cipher)
-    cached = _brokers.get((tenant, mode))
-    if cached is not None and cached[0] == stamp:
-        return cached[1]
-    box = cipher()
-    key = box.decrypt(credential.key_cipher.encode()).decode()
-    secret = box.decrypt(credential.secret_cipher.encode()).decode()
-    broker: BrokerAdapter
-    if credential.venue == "alpaca":
-        broker = AlpacaBroker(key)
-    elif credential.venue == "ibkr":
-        broker = IbkrBroker(key)
-    else:
-        broker = CcxtBroker(key, secret, testnet=mode != "LIVE")
-    _brokers[(tenant, mode)] = (stamp, broker)
-    return broker
-
-
-def _reject(
+def reject(
     db: Session, order: Order, reasons: list[str], detail: str = "", sent: bool = False
 ) -> bool:
+    """Close the order as REJECTED and keep why on the row itself."""
     order.state = "REJECTED"
+    order.reasons = list(reasons)
+    order.reason_detail = detail[:300] or None
     if not sent:
         order.submitted_at = None
     payload: dict = {"order_id": order.id, "reasons": reasons}
     if detail:
         payload["detail"] = detail
     audit(db, order.tenant_id, "worker", "order.rejected", payload)
-    notify(f"Order {order.id} rejected: {','.join(reasons)}")
+    notify_mode(order.mode, f"Order {order.id} rejected: {','.join(reasons)}")
     return True
-
-
-def _paper_guards(db: Session, account: Account, order: Order) -> list[str]:
-    reasons = []
-    instrument = db.scalar(select(Instrument).where(Instrument.symbol == order.symbol))
-    if instrument is not None and instrument.kind == "future":
-        reasons.append("PAPER_SPOT_ONLY")
-    if pair(db, order.symbol)[1] != account.paper_currency:
-        reasons.append("QUOTE_CURRENCY")
-    if order.side == "SELL":
-        held = db.scalar(
-            select(Position.quantity).where(
-                Position.tenant_id == order.tenant_id,
-                Position.agent_id == order.agent_id,
-                Position.symbol == order.symbol,
-            )
-        ) or Decimal(0)
-        selling = db.execute(
-            select(Order.quantity, Order.filled_quantity).where(
-                Order.tenant_id == order.tenant_id,
-                Order.agent_id == order.agent_id,
-                Order.symbol == order.symbol,
-                Order.mode == "PAPER",
-                Order.side == "SELL",
-                Order.state.in_(WORKING),
-            )
-        )
-        reserved = sum((quantity - filled for quantity, filled in selling), Decimal(0))
-        if held - reserved < order.quantity:
-            reasons.append("NO_POSITION")
-    return reasons
 
 
 def _adopt(db: Session, account: Account, agent: Agent, order: Order, remote: BrokerOrder) -> bool:
@@ -123,17 +48,33 @@ def _adopt(db: Session, account: Account, agent: Agent, order: Order, remote: Br
     return True
 
 
-def submit_external(db: Session, order: Order, verify: bool = False) -> bool:
-    """Send one queued paper order. With `verify`, an earlier attempt may have reached the
-    broker, so it is looked up by client id before anything is sent again. A broker that cannot
-    be reached raises BrokerUnavailable and leaves the order queued."""
-    if order.mode != "PAPER" or order.state != "QUEUED":
+def _post(db: Session, account: Account, agent: Agent, order: Order, broker: BrokerAdapter) -> bool:
+    """The one place an order leaves for a broker."""
+    request = BrokerRequest(
+        order.client_order_id,
+        order.symbol,
+        order.side,
+        order.quantity,
+        order.price,
+        order.mode,
+        "market" if order.purpose in ("FLATTEN", "EXIT") and order.side == "SELL" else "limit",
+    )
+    remote: BrokerOrder | None
+    try:
+        remote = broker.submit(request)
+    except DuplicateOrder:
+        remote = broker.fetch_order(order.client_order_id, order.symbol)
+    except BrokerRejected as error:
+        return reject(db, order, [error.reason], error.detail, error.sent)
+    if remote is None:
         return False
-    account = lock_account(db, order.tenant_id)
-    agent = owned_agent(db, order.tenant_id, order.agent_id)
-    broker = resolve_broker(db, order.tenant_id, "PAPER")
+    return _adopt(db, account, agent, order, remote)
+
+
+def _submit_paper(db: Session, account: Account, agent: Agent, order: Order, verify: bool) -> bool:
+    broker, missing = broker_access.route(db, order.tenant_id, "PAPER")
     if broker is None:
-        return _reject(db, order, ["NO_BROKER"])
+        return reject(db, order, [missing])
     if verify:
         remote = broker.fetch_order(order.client_order_id, order.symbol)
         if remote is not None:
@@ -141,26 +82,100 @@ def submit_external(db: Session, order: Order, verify: bool = False) -> bool:
     try:
         anchored = sync_baseline(db, account, broker, order.id)
     except BrokerRejected as error:
-        return _reject(db, order, [error.reason], error.detail)
+        return reject(db, order, [error.reason], error.detail)
     if not anchored:
         order.submitted_at = None
         return False
-    reasons = risk_check(db, account, agent, order.quantity, "DISPATCH", order.id, order.side)
-    reasons = reasons or _paper_guards(db, account, order)
-    if reasons:
-        return _reject(db, order, reasons)
-    request = OrderRequest(
-        order.client_order_id, order.symbol, order.side, order.quantity, order.price, order.mode
+    reasons = risk_check(
+        db, account, agent, order.quantity, "DISPATCH", order.id, order.side, order.mode
     )
-    try:
-        remote = broker.submit(request)
-    except DuplicateOrder:
+    reasons = reasons or book_guards(db, account, order)
+    if reasons:
+        return reject(db, order, reasons)
+    return _post(db, account, agent, order, broker)
+
+
+def _live_locks(db: Session, account: Account, agent: Agent, order: Order) -> list[str]:
+    """Every lock, read again right before the order would leave. A position close — the
+    owner's flatten, or a stop, target or holding-time exit — skips the strategy locks and
+    can only sell. The exit still stops for the emergency pause. The flag is read first, for
+    every order. What a sell may send is bounded by the real position, in `book_guards`."""
+    if not settings().live_trading_enabled:
+        return ["LIVE_DISABLED"]
+    if order.purpose == "FLATTEN":
+        return [] if order.side == "SELL" else ["FLATTEN_SELL_ONLY"]
+    if order.purpose == "EXIT":
+        if order.side != "SELL":
+            return ["EXIT_SELL_ONLY"]
+        return ["KILL_SWITCH"] if account.killed else []
+    return risk_check(
+        db,
+        account,
+        agent,
+        order.quantity,
+        "DISPATCH",
+        order.id,
+        order.side,
+        "LIVE",
+        order.price,
+    )
+
+
+def _unconfirmed(
+    db: Session, account: Account, agent: Agent, order: Order, broker: BrokerAdapter | None
+) -> bool:
+    """A LIVE order whose earlier send has an unknown outcome is never sent again. It is
+    adopted if the broker knows it; otherwise it waits and, past the time limit, is closed."""
+    remote = None
+    if broker is not None:
         remote = broker.fetch_order(order.client_order_id, order.symbol)
-        if remote is None:
-            return False
-    except BrokerRejected as error:
-        return _reject(db, order, [error.reason], error.detail, error.sent)
-    return _adopt(db, account, agent, order, remote)
+    if remote is not None:
+        return _adopt(db, account, agent, order, remote)
+    if not overdue(order, now()):
+        return False
+    close(db, order, "EXPIRED", "SEND_UNCONFIRMED")
+    return True
+
+
+def _submit_live(db: Session, account: Account, agent: Agent, order: Order, verify: bool) -> bool:
+    if order.submitted_at is None:
+        # Only an attempt recorded beforehand, in its own transaction, may reach the broker.
+        return False
+    if verify:
+        broker, _missing = broker_access.route(db, order.tenant_id, "LIVE")
+        return _unconfirmed(db, account, agent, order, broker)
+    if not settings().live_trading_enabled:
+        return reject(db, order, ["LIVE_DISABLED"])
+    if (now() - order.created_at).total_seconds() > settings().order_ttl_seconds:
+        order.submitted_at = None
+        close(db, order, "EXPIRED", "QUEUE_TIMEOUT")
+        return True
+    broker, missing = broker_access.route(db, order.tenant_id, "LIVE")
+    if broker is None:
+        return reject(db, order, [missing])
+    if account.live_synced_at is None:
+        # The real book is anchored by the reconciliation pass, never on the way out.
+        order.submitted_at = None
+        return False
+    reasons = _live_locks(db, account, agent, order)
+    reasons = reasons or book_guards(db, account, order)
+    if reasons:
+        return reject(db, order, reasons)
+    return _post(db, account, agent, order, broker)
+
+
+def submit_external(db: Session, order: Order, verify: bool = False) -> bool:
+    """Send one queued PAPER or LIVE order. With `verify`, an earlier attempt may have reached
+    the broker, so it is looked up by client id first: PAPER sends again only when the broker
+    does not know it, LIVE never sends again. A broker that cannot be reached raises
+    BrokerUnavailable and leaves the order queued."""
+    if order.mode not in EXTERNAL or order.state != "QUEUED":
+        return False
+    account = lock_account(db, order.tenant_id)
+    agent = owned_agent(db, order.tenant_id, order.agent_id)
+    if order.mode == "LIVE":
+        return _submit_live(db, account, agent, order, verify)
+    return _submit_paper(db, account, agent, order, verify)
 
 
 def claim(db: Session, order_id: str, tenant: str) -> bool | None:
@@ -171,7 +186,7 @@ def claim(db: Session, order_id: str, tenant: str) -> bool | None:
         .where(
             Order.id == order_id,
             Order.tenant_id == tenant,
-            Order.mode == "PAPER",
+            Order.mode.in_(EXTERNAL),
             Order.state == "QUEUED",
         )
         .with_for_update()
@@ -199,6 +214,9 @@ def process_order(db: Session, order_id: str, tenant: str, fill_qty: Decimal | N
     )
     if order is None or order.state not in {"QUEUED", "PARTIAL"}:
         return False
+    if order.mode == "LIVE":
+        # Real orders only leave through the execution worker, which records each attempt.
+        return False
     if order.mode != "SIMULATION":
         return submit_external(db, order)
     agent = owned_agent(db, tenant, order.agent_id)
@@ -210,6 +228,7 @@ def process_order(db: Session, order_id: str, tenant: str, fill_qty: Decimal | N
     if reasons:
         if order.filled_quantity == 0:
             order.state = "REJECTED"
+            order.reasons = list(reasons)
             audit(
                 db, tenant, "worker", "order.rejected", {"order_id": order.id, "reasons": reasons}
             )
@@ -220,6 +239,7 @@ def process_order(db: Session, order_id: str, tenant: str, fill_qty: Decimal | N
     filled = apply_fill(db, account, order, agent, requested, fill_price, fee)
     if not filled:
         order.state = "REJECTED"
+        order.reasons = ["NO_POSITION"]
         audit(
             db,
             tenant,

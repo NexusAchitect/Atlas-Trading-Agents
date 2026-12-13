@@ -38,7 +38,11 @@ def intents_for(db: Session, agent: Agent, source: str) -> tuple[str, list[dict]
     from app.models import Position
 
     held = db.scalar(
-        select(Position).where(Position.agent_id == agent.id, Position.symbol == agent.symbol)
+        select(Position).where(
+            Position.agent_id == agent.id,
+            Position.symbol == agent.symbol,
+            Position.mode == agent.mode,
+        )
     )
     if held is not None:
         position = {"quantity": str(held.quantity)}

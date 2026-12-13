@@ -373,8 +373,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Kill */
+        /**
+         * Kill
+         * @description Emergency pause. New sends are blocked first and that is committed; only then are the
+         *     open PAPER and LIVE orders cancelled at their brokers. Real positions are never touched
+         *     here: closing them is POST /risk/flatten.
+         */
         post: operations["kill_api_risk_kill_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/risk/flatten": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Flatten
+         * @description Close every real position with market orders. Separate from the pause and only with
+         *     the confirmation typed out.
+         */
+        post: operations["flatten_api_risk_flatten_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -664,8 +690,32 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve */
+        /**
+         * Approve
+         * @description A person's decision about real money for one strategy. APPROVE_LIVE opens the first
+         *     step; REJECT_LIVE on a strategy that is live takes the real money back at once.
+         */
         post: operations["approve_api_approvals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/approvals/{approval_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide
+         * @description The owner's answer to a step proposal. Only APPROVE_STEP raises the cap.
+         */
+        post: operations["decide_api_approvals__approval_id__decision_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -715,6 +765,49 @@ export interface paths {
         };
         /** Paper Operation */
         get: operations["paper_operation_api_operation_paper_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/operation/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live Operation
+         * @description Reconciliation of the real book and the drift of each strategy that traded real money,
+         *     measured over the trades closed since its approval in force (all of them when it has
+         *     none).
+         */
+        get: operations["live_operation_api_operation_live_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/capital": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Capital
+         * @description The ladder, the current step and what it did, the pending step proposal with its
+         *     evidence, and per strategy what blocks an approval and what blocks a real order now.
+         */
+        get: operations["capital_api_capital_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -942,6 +1035,35 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** CapitalView */
+        CapitalView: {
+            /** Live Enabled */
+            live_enabled: boolean;
+            /** Killed */
+            killed: boolean;
+            /** Ladder */
+            ladder: string[];
+            /** Step */
+            step: number;
+            /** Cap */
+            cap: string;
+            /** Room */
+            room: string;
+            /** Live Cash */
+            live_cash: string;
+            /** Started At */
+            started_at: string | null;
+            /** Strategy Id */
+            strategy_id: string | null;
+            progress: components["schemas"]["StepProgressView"];
+            proposal: components["schemas"]["StepProposalView"] | null;
+            /** Strategies */
+            strategies: components["schemas"]["StrategyGateView"][];
+            /** Positions */
+            positions: components["schemas"]["LivePositionView"][];
+        } & {
+            [key: string]: unknown;
+        };
         /** CatalogItem */
         CatalogItem: {
             /** Id */
@@ -1071,6 +1193,23 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** FlattenInput */
+        FlattenInput: {
+            /**
+             * Confirm
+             * @constant
+             */
+            confirm: "CLOSE_LIVE_POSITIONS";
+        };
+        /** FlattenView */
+        FlattenView: {
+            /** Orders */
+            orders: components["schemas"]["OrderDetail"][];
+            /** Skipped */
+            skipped: string[];
+        } & {
+            [key: string]: unknown;
+        };
         /** Forgot */
         Forgot: {
             /**
@@ -1118,12 +1257,20 @@ export interface components {
              */
             close_positions: boolean;
         };
-        /** KillResult */
+        /**
+         * KillResult
+         * @description `orders_cancelled` were confirmed closed at the broker during the pause;
+         *     `orders_pending` could not be confirmed yet and keep being withdrawn by the worker.
+         */
         KillResult: {
             /** Killed */
             killed: boolean;
             /** Positions Closed */
             positions_closed?: boolean | null;
+            /** Orders Cancelled */
+            orders_cancelled?: number | null;
+            /** Orders Pending */
+            orders_pending?: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -1191,6 +1338,31 @@ export interface components {
             context?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** LiveOperationView */
+        LiveOperationView: {
+            reconciliation: components["schemas"]["ReconciliationView"];
+            /** Anchored */
+            anchored: boolean;
+            /** Strategies */
+            strategies: components["schemas"]["StrategyDriftView"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** LivePositionView */
+        LivePositionView: {
+            /** Id */
+            id: string;
+            /** Agent Id */
+            agent_id: string;
+            /** Symbol */
+            symbol: string;
+            /** Quantity */
+            quantity: string;
+            /** Cost */
+            cost: string;
+        } & {
+            [key: string]: unknown;
         };
         /** Login */
         Login: {
@@ -1278,6 +1450,12 @@ export interface components {
             created_at: string;
             /** Submitted At */
             submitted_at: string | null;
+            /** Purpose */
+            purpose: string;
+            /** Reasons */
+            reasons: string[] | null;
+            /** Reason Detail */
+            reason_detail: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -1365,6 +1543,8 @@ export interface components {
             cost: string;
             /** Realized */
             realized?: string | null;
+            /** Mode */
+            mode?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -1553,6 +1733,108 @@ export interface components {
             /** Max Symbol Exposure */
             max_symbol_exposure?: string | null;
         };
+        /** StepDecisionInput */
+        StepDecisionInput: {
+            /**
+             * Confirm
+             * @enum {string}
+             */
+            confirm: "APPROVE_STEP" | "REJECT_STEP";
+        };
+        /** StepDecisionView */
+        StepDecisionView: {
+            proposal: components["schemas"]["StepProposalView"];
+            /** Step */
+            step: number;
+            /** Cap */
+            cap: string;
+            /** Strategy Status */
+            strategy_status: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * StepEvidence
+         * @description What the real book did in the step the proposal wants to leave. Money as text.
+         */
+        StepEvidence: {
+            /** From Step */
+            from_step: number;
+            /** To Step */
+            to_step: number;
+            /** From Cap */
+            from_cap: string;
+            /** To Cap */
+            to_cap: string;
+            /** Closed Trades */
+            closed_trades: number;
+            /** Min Trades */
+            min_trades: number;
+            /** Days */
+            days: number;
+            /** Min Days */
+            min_days: number;
+            /** Pnl */
+            pnl: string;
+            /** Unrealized */
+            unrealized: string;
+            /** Drawdown */
+            drawdown: string;
+            /** Max Drawdown */
+            max_drawdown: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * StepProgressView
+         * @description The current step. `missing` lists what still keeps a proposal from being made.
+         */
+        StepProgressView: {
+            /** Closed Trades */
+            closed_trades: number;
+            /** Min Trades */
+            min_trades: number;
+            /** Days */
+            days: number;
+            /** Min Days */
+            min_days: number;
+            /** Pnl */
+            pnl: string;
+            /** Unrealized */
+            unrealized: string;
+            /** Drawdown */
+            drawdown: string;
+            /** Max Drawdown */
+            max_drawdown: string;
+            /** Missing */
+            missing: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** StepProposalView */
+        StepProposalView: {
+            /** Id */
+            id: string;
+            /** Strategy Id */
+            strategy_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "PENDING" | "CONFIRMED" | "DECLINED" | "VOID";
+            /** Step */
+            step: number;
+            evidence: components["schemas"]["StepEvidence"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** StepUp */
         StepUp: {
             /** Password */
@@ -1585,6 +1867,29 @@ export interface components {
             realized: string | null;
             /** Drifted */
             drifted: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * StrategyGateView
+         * @description `approval_blockers` is why POST /approvals would refuse APPROVE_LIVE now;
+         *     `send_blockers` is why a real order of this strategy would not leave now.
+         */
+        StrategyGateView: {
+            /** Strategy Id */
+            strategy_id: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Approved */
+            approved: boolean;
+            /** Live Agents */
+            live_agents: number;
+            /** Approval Blockers */
+            approval_blockers: string[];
+            /** Send Blockers */
+            send_blockers: string[];
         } & {
             [key: string]: unknown;
         };
@@ -2380,6 +2685,39 @@ export interface operations {
             };
         };
     };
+    flatten_api_risk_flatten_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlattenInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlattenView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_risk_api_risk_policy_put: {
         parameters: {
             query?: never;
@@ -2925,6 +3263,41 @@ export interface operations {
             };
         };
     };
+    decide_api_approvals__approval_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                approval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepDecisionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     check_portfolio_api_portfolio_check_post: {
         parameters: {
             query?: never;
@@ -2994,6 +3367,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaperOperationView"];
+                };
+            };
+        };
+    };
+    live_operation_api_operation_live_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveOperationView"];
+                };
+            };
+        };
+    };
+    capital_api_capital_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapitalView"];
                 };
             };
         };

@@ -14,6 +14,8 @@ import ccxt
 from app.adapters.brokers import CcxtBroker
 
 OPEN = ("NEW", "PARTIALLY_FILLED")
+TESTNET = "testnet.binance.vision"
+PRODUCTION = "api.binance.com"
 MARKETS = {
     "BTCUSDT": ("BTC", "USDT"),
     "ETHUSDT": ("ETH", "USDT"),
@@ -57,16 +59,36 @@ def _market(symbol: str, base: str, quote: str) -> dict:
 
 
 class FakeBinance(ccxt.binance):
-    def __init__(self, balances: dict[str, str] | None = None):
+    def __init__(self, balances: dict[str, str] | None = None, sandbox: bool = True):
+        """`sandbox=False` emulates production: every request must then go to the production
+        host, exactly as the testnet one must go to the testnet."""
         super().__init__(
             {
                 "apiKey": "test-key",
                 "secret": "test-secret",
                 "enableRateLimit": False,
-                "options": {"defaultType": "spot", "fetchMarkets": {"types": ["spot"]}},
+                "options": {
+                    "defaultType": "spot",
+                    "fetchMarkets": {"types": ["spot"]},
+                    "fetchCurrencies": False,
+                    "fetchMargins": False,
+                },
             }
         )
-        self.set_sandbox_mode(True)
+        if sandbox:
+            self.set_sandbox_mode(True)
+        self.host = TESTNET if sandbox else PRODUCTION
+        self.restrictions: object = {
+            "ipRestrict": False,
+            "createTime": 1,
+            "enableReading": True,
+            "enableSpotAndMarginTrading": True,
+            "enableWithdrawals": False,
+            "enableInternalTransfer": False,
+            "enableMargin": False,
+            "enableFutures": False,
+        }
+        self.last: dict[str, str] = {}
         self.wallet = {
             asset: Decimal(amount) for asset, amount in (balances or {"USDT": "10000"}).items()
         }
@@ -149,7 +171,7 @@ class FakeBinance(ccxt.binance):
         params = {key: values[0] for key, values in parse_qs(parts.query).items()}
         params.update({key: values[0] for key, values in parse_qs(body or "").items()})
         path = "/" + parts.path.rsplit("/", 1)[-1]
-        assert parts.netloc == "testnet.binance.vision", url
+        assert parts.netloc == self.host, url
         self.requests.append((method, path, params))
         if self.down:
             raise ccxt.NetworkError("binance GET " + url)
@@ -186,6 +208,9 @@ class FakeBinance(ccxt.binance):
                 "exchangeFilters": [],
                 "symbols": [_market(symbol, *assets) for symbol, assets in MARKETS.items()],
             }
+        if path == "/apiRestrictions":
+            assert self.host == PRODUCTION, "key permissions only exist in production"
+            return self.restrictions
         if path == "/account":
             return {
                 "balances": [
@@ -218,7 +243,7 @@ class FakeBinance(ccxt.binance):
                 "transactTime": self._serial,
                 "time": self._serial,
                 "updateTime": self._serial,
-                "price": params["price"],
+                "price": params.get("price", "0"),
                 "origQty": params["quantity"],
                 "executedQty": "0",
                 "cummulativeQuoteQty": "0",
@@ -228,6 +253,10 @@ class FakeBinance(ccxt.binance):
                 "side": params["side"],
                 "isWorking": True,
             }
+            if params["type"] == "MARKET":
+                # A market order takes the whole quantity at the last traded price at once.
+                assert "price" not in params, "a market order carries no price"
+                self.fill(client_id, params["quantity"], self.last.get(params["symbol"], "100"))
             return {**self.book[client_id], "fills": []}
         order = self.book.get(params.get("origClientOrderId", ""))
         if path == "/order" and method == "GET":
@@ -244,3 +273,8 @@ class FakeBinance(ccxt.binance):
 
 def paper_broker(exchange: FakeBinance) -> CcxtBroker:
     return CcxtBroker(client=exchange)
+
+
+def live_broker(exchange: FakeBinance) -> CcxtBroker:
+    """The real adapter in LIVE mode over an emulated production exchange."""
+    return CcxtBroker(client=exchange, testnet=False)

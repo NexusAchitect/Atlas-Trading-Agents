@@ -15,4 +15,6 @@
 | Billing | PENDENTE | Sem cobrança/provedor |
 | GitHub | Destino existente vinculado | NexusAchitect/Atlas-Trading-Agents; a tentativa anterior de criar outro repositório retornou HTTP 403 |
 
+Binance spot (plano 3/3): PAPER na testnet e LIVE em produção pelo `CcxtBroker`, com chave de API salva em `POST /api/brokers/credentials`. A chave LIVE só é aceita sem permissão de saque e de transferência. Verificado apenas contra uma Binance emulada dentro do cliente ccxt; nenhuma chamada real foi feita. Telegram: alerta por `sendMessage`, obrigatório para LIVE, também não exercitado de verdade. O restante desta página descreve a reconstrução 0.1.1.
+
 /brokers lista capacidades reais do simulador e arrays vazios para integrações externas. Não há adaptadores oficiais nem formulário que colete senhas de corretoras. PAPER/LIVE exigirão OAuth/autorização oficial, permissões, testes de timeout/fill parcial, reconciliação, políticas e consentimento explícito.

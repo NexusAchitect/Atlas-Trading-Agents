@@ -48,7 +48,7 @@ from app.services.generator import prompt
 from app.services.reconcile import CASH_FLOOR
 from app.services.review import SLIPPAGE_LIMIT_BPS, loss_limit
 from app.worker import maintain, tick
-from app.workers import paper as paper_worker
+from app.workers import execution as paper_worker
 
 ACCEPTED = re.compile(r"^[a-zA-Z0-9_-]{1,36}$")
 
@@ -183,7 +183,8 @@ def test_paper_order_lifecycle(client, monkeypatch):
     assert done.state == "FILLED"
     assert done.filled_quantity == Decimal("1")
     assert done.fee == Decimal("0.10")
-    assert done.slippage_bps == Decimal("30")
+    # Filled 30 bps below the limit of a BUY: better than expected, so the sign is negative.
+    assert done.slippage_bps == Decimal("-30")
     assert done.broker_fees == {"USDT": "0.10"}
     assert _executions(placed) == [
         (Decimal("0.4"), Decimal("100")),
@@ -507,7 +508,10 @@ def test_reconciliation_tolerates_fees_and_residue(client, monkeypatch):
     exchange.fill(second.client_order_id, "1", commission="0.0002", asset="BNB")
     assert maintain() == 0
     other_fee = order("reconcile-buy-2")
-    assert (other_fee.state, other_fee.fee) == ("FILLED", Decimal(0))
+    # A fee charged in BNB has no price here: the ledger books the taker fee over the notional
+    # (100 x 0.1%) instead of zero, so the result is never flattered.
+    assert (other_fee.state, other_fee.fee) == ("FILLED", Decimal("0.1"))
+    assert other_fee.broker_fees == {"BNB": "0.0002"}
     assert audits("order.filled")[-1]["unpriced_fees"] == ["BNB"]
     book = account()
     assert (book.paper_reconcile_status, book.paper_reconcile_reasons) == ("ok", [])
@@ -594,8 +598,11 @@ def test_kill_switch_withdraws_working_paper_orders(client, monkeypatch):
     )
     assert killed.status_code == 200, killed.text
     assert killed.json()["positions_closed"] is False
+    assert (killed.json()["orders_cancelled"], killed.json()["orders_pending"]) == (1, 0)
     assert order("kill-paper-unsent").state == "CANCELLED"
-    assert order("kill-paper-working").state == "SUBMITTED"
+    # The pause itself cancels at the broker; it no longer waits for the next worker pass.
+    assert order("kill-paper-working").state == "CANCELLED"
+    assert exchange.book[working.client_order_id]["status"] == "CANCELED"
     assert maintain() == 0
     assert order("kill-paper-working").state == "CANCELLED"
     assert exchange.book[working.client_order_id]["status"] == "CANCELED"
@@ -612,7 +619,7 @@ def test_kill_switch_withdraws_working_paper_orders(client, monkeypatch):
 def test_paper_broker_is_built_once_per_credential(client):
     signup(client, "broker-cache@example.com")
     paper_agent(client)
-    from app.services.dispatch import resolve_broker
+    from app.services.broker_access import resolve_broker
 
     with SessionLocal() as db:
         tenant = db.scalars(select(User.tenant_id)).one()
@@ -900,7 +907,7 @@ def test_live_lesson_is_written_once_and_reaches_the_generator(client, monkeypat
     mark(client, "100")
     buy = place(client, agent, "lesson-slip-buy")
     assert maintain() == 1
-    exchange.fill(buy.client_order_id, "1", price="99.7")
+    exchange.fill(buy.client_order_id, "1", price="100.3")
     maintain()
     assert order("lesson-slip-buy").slippage_bps == Decimal("30") > SLIPPAGE_LIMIT_BPS
     sell = place(client, agent, "lesson-slip-sell", side="SELL")
@@ -943,7 +950,15 @@ def test_order_routes_list_and_cancel(client, monkeypatch):
         "slippage_bps",
         "created_at",
         "submitted_at",
+        "purpose",
+        "reasons",
+        "reason_detail",
     }
+    assert (rows[1]["purpose"], rows[1]["reasons"], rows[1]["reason_detail"]) == (
+        "STRATEGY",
+        None,
+        None,
+    )
     assert rows[1]["agent_id"] == agent["id"]
     assert (rows[1]["symbol"], rows[1]["side"], rows[1]["mode"]) == (SYMBOL, "BUY", "PAPER")
     assert (rows[1]["state"], rows[0]["state"]) == ("PARTIAL", "QUEUED")
@@ -1078,7 +1093,9 @@ def test_signal_preview_runs_the_strategy_of_the_agent(client, monkeypatch):
         assert db.scalar(select(func.count()).select_from(Order)) == 0
 
 
-def test_live_orders_are_never_sent_or_queried(client, monkeypatch, clock):
+def test_live_orders_never_reach_a_paper_connection(client, monkeypatch, clock):
+    """With live trading off and only a testnet connection, a queued LIVE order is refused
+    without any request, and LIVE orders marked as working are not asked about on the testnet."""
     exchange, agent = _desk(client, monkeypatch, "live-paper@example.com")
     live_agent = paper_agent(client, name="Live")
     working = place(client, agent, "live-desk-paper-1")
@@ -1109,18 +1126,22 @@ def test_live_orders_are_never_sent_or_queried(client, monkeypatch, clock):
     live_ids.add(order("live-partial-1").client_order_id)
 
     assert tick() == 0
-    assert maintain() == 1
+    assert maintain() == 2
+    refused = order("live-queued-1")
+    assert (refused.state, refused.reasons, refused.submitted_at) == (
+        "REJECTED",
+        ["LIVE_DISABLED"],
+        None,
+    )
     clock.advance(settings().order_ttl_seconds + 1)
     assert maintain() == 0
     assert maintain() == 0
     assert order("live-desk-paper-1").state == "EXPIRED"
     assert exchange.book[working.client_order_id]["status"] == "CANCELED"
-    assert [order(key).state for key in ("live-queued-1", "live-sent-1", "live-partial-1")] == [
-        "QUEUED",
+    assert [order(key).state for key in ("live-sent-1", "live-partial-1")] == [
         "SUBMITTED",
         "PARTIAL",
     ]
-    assert set(exchange.asked_modes) == {"PAPER"}
     sent_ids = {
         params.get("newClientOrderId") or params.get("origClientOrderId")
         for _, path, params in exchange.requests
@@ -1131,15 +1152,13 @@ def test_live_orders_are_never_sent_or_queried(client, monkeypatch, clock):
     assert account().paper_reconcile_status == "ok"
 
     requests = len(exchange.requests)
-    refused = client.post(f"/api/orders/{order('live-sent-1').id}/cancel")
-    assert refused.status_code == 409
-    dropped = client.post(f"/api/orders/{order('live-queued-1').id}/cancel")
-    assert dropped.status_code == 200, dropped.text
-    assert dropped.json()["state"] == "CANCELLED"
+    # A working LIVE order can only be cancelled through a LIVE connection, and there is none:
+    # the answer says so instead of the generic broker failure.
+    stuck = client.post(f"/api/orders/{order('live-sent-1').id}/cancel")
+    assert (stuck.status_code, stuck.json()["detail"]) == (409, "Broker credentials are missing")
+    closed = client.post(f"/api/orders/{order('live-queued-1').id}/cancel")
+    assert (closed.status_code, closed.json()["detail"]) == (409, "Order is not open")
     assert len(exchange.requests) == requests
-    assert set(exchange.asked_modes) == {"PAPER"}
-    assert sorted(row["state"] for row in client.get("/api/orders?mode=LIVE").json()) == [
-        "CANCELLED",
-        "PARTIAL",
-        "SUBMITTED",
-    ]
+    rows = {row["state"]: row for row in client.get("/api/orders?mode=LIVE").json()}
+    assert sorted(rows) == ["PARTIAL", "REJECTED", "SUBMITTED"]
+    assert rows["REJECTED"]["reasons"] == ["LIVE_DISABLED"]

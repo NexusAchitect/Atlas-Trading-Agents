@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -9,7 +10,7 @@ from app.services.alerts import notify
 from app.services.audit import audit
 from app.services.baseline import backtest_returns
 from app.services.memory import add_lesson
-from app.services.paper_trades import closed_trades
+from app.services.round_trips import closed_trades
 
 MIN_CLOSED_TRADES = 10
 BAND_SHARE = Decimal("0.5")
@@ -43,13 +44,21 @@ def _mean(values: list[Decimal]) -> Decimal | None:
     return (sum(values, Decimal(0)) / Decimal(len(values))).quantize(PLACES)
 
 
-def measure(db: Session, tenant: str, strategy_id: str) -> DriftReport:
+def measure(
+    db: Session,
+    tenant: str,
+    strategy_id: str,
+    mode: str = "PAPER",
+    since: datetime | None = None,
+) -> DriftReport:
+    """Closed trades of the strategy in the book of `mode` against its backtest band. With
+    `since`, only the trades closed from that moment on."""
     agent_ids = list(
         db.scalars(
             select(Agent.id).where(Agent.tenant_id == tenant, Agent.strategy_id == strategy_id)
         )
     )
-    trades = closed_trades(db, tenant, agent_ids)
+    trades = closed_trades(db, tenant, agent_ids, mode, since)
     realized = _mean([trade.ret for trade in trades])
     baseline = _mean(backtest_returns(db, strategy_id))
     low, high = band(baseline) if baseline is not None else (None, None)

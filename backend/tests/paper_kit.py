@@ -38,7 +38,7 @@ def connect(monkeypatch, balances: dict[str, str] | None = None) -> FakeBinance:
         return broker
 
     exchange.asked_modes = asked
-    monkeypatch.setattr("app.services.dispatch.BROKER_FACTORY", factory)
+    monkeypatch.setattr("app.services.broker_access.BROKER_FACTORY", factory)
     return exchange
 
 

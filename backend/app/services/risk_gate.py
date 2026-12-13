@@ -23,7 +23,10 @@ from app.models import (
     now,
 )
 from app.schemas import ProfileInput
+from app.services.capital_steps import step_metrics
+from app.services.live_gate import live_reasons
 from app.services.market_data import quote
+from app.services.round_trips import closed_trades
 
 EXECUTABLE = {"SIMULATION_ONLY", "robust", "paper", "candidate", "live_min", "live_scaled"}
 
@@ -67,7 +70,14 @@ def risk_check(
     stage: str,
     excluding: str | None = None,
     side: str = "BUY",
+    mode: str | None = None,
+    order_price: Decimal | None = None,
 ) -> list[str]:
+    """Risk decision for one order of `mode` (the agent's own when not given). A LIVE order is
+    measured against the real book alone and then against every live lock; `order_price` is
+    the price the order carries, when it already exists."""
+    mode = mode or agent.mode
+    live = mode == "LIVE"
     open_orders = list(
         db.scalars(
             select(Order).where(
@@ -77,7 +87,11 @@ def risk_check(
             )
         )
     )
-    open_orders = [order for order in open_orders if order.id != excluding and order.side == "BUY"]
+    open_orders = [
+        order
+        for order in open_orders
+        if order.id != excluding and order.side == "BUY" and (not live or order.mode == "LIVE")
+    ]
     positions = list(
         db.scalars(
             select(Position).where(
@@ -85,6 +99,8 @@ def risk_check(
             )
         )
     )
+    if live:
+        positions = [item for item in positions if item.mode == "LIVE"]
     reserved = sum((o.quantity * o.price for o in open_orders), Decimal(0))
     agent_used = sum((p.cost for p in positions if p.agent_id == agent.id), Decimal(0))
     agent_used += sum(
@@ -98,9 +114,18 @@ def risk_check(
     timestamp = now()
     roll_day(account, timestamp)
     exposure = sum((p.cost for p in positions), Decimal(0))
-    equity = wallet(account, agent.mode) + exposure
+    equity = wallet(account, mode) + exposure
     peak = account.equity_peak or equity
     drawdown = (peak - equity) / peak if peak else Decimal(0)
+    day_pnl = account.day_pnl or Decimal(0)
+    if live:
+        # The peak and the day result above belong to the simulation. Real money is measured
+        # by what the real book did: inside the step and since midnight.
+        drawdown = step_metrics(db, account).drawdown
+        midnight = timestamp.replace(hour=0, minute=0, second=0, microsecond=0)
+        agent_ids = list(db.scalars(select(Agent.id).where(Agent.tenant_id == account.tenant_id)))
+        today = closed_trades(db, account.tenant_id, agent_ids, "LIVE", midnight)
+        day_pnl = min(day_pnl, sum((trade.pnl for trade in today), Decimal(0)))
     window = db.scalar(
         select(func.count())
         .select_from(Order)
@@ -143,7 +168,7 @@ def risk_check(
         RiskContext(
             quantity=quantity,
             price=price,
-            cash=wallet(account, agent.mode),
+            cash=wallet(account, mode),
             reserved=reserved,
             exposure=exposure,
             agent_exposure=agent_used,
@@ -157,7 +182,7 @@ def risk_check(
             quote_time=quote_time,
             now=timestamp,
             max_age_seconds=max_age,
-            day_pnl=account.day_pnl or Decimal(0),
+            day_pnl=day_pnl,
             max_daily_loss=account.max_daily_loss,
             drawdown=drawdown,
             max_drawdown=account.max_drawdown,
@@ -175,6 +200,10 @@ def risk_check(
             position_side=position_side,
         )
     )
+    if live:
+        sent_price = order_price if order_price is not None else price
+        locks = live_reasons(db, account, agent, side, quantity, sent_price, excluding)
+        reasons += [item for item in locks if item not in reasons]
     db.add(
         RiskDecision(
             tenant_id=agent.tenant_id,

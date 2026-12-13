@@ -887,6 +887,7 @@
           "Risk"
         ],
         "summary": "Kill",
+        "description": "Emergency pause. New sends are blocked first and that is committed; only then are the\nopen PAPER and LIVE orders cancelled at their brokers. Real positions are never touched\nhere: closing them is POST /risk/flatten.",
         "operationId": "kill_api_risk_kill_post",
         "requestBody": {
           "content": {
@@ -905,6 +906,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/KillResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/risk/flatten": {
+      "post": {
+        "tags": [
+          "Risk"
+        ],
+        "summary": "Flatten",
+        "description": "Close every real position with market orders. Separate from the pause and only with\nthe confirmation typed out.",
+        "operationId": "flatten_api_risk_flatten_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlattenInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlattenView"
                 }
               }
             }
@@ -1572,6 +1615,7 @@
           "Approvals"
         ],
         "summary": "Approve",
+        "description": "A person's decision about real money for one strategy. APPROVE_LIVE opens the first\nstep; REJECT_LIVE on a strategy that is live takes the real money back at once.",
         "operationId": "approve_api_approvals_post",
         "requestBody": {
           "content": {
@@ -1590,6 +1634,59 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApprovalView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/approvals/{approval_id}/decision": {
+      "post": {
+        "tags": [
+          "Approvals"
+        ],
+        "summary": "Decide",
+        "description": "The owner's answer to a step proposal. Only APPROVE_STEP raises the cap.",
+        "operationId": "decide_api_approvals__approval_id__decision_post",
+        "parameters": [
+          {
+            "name": "approval_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Approval Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepDecisionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepDecisionView"
                 }
               }
             }
@@ -1687,6 +1784,50 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaperOperationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/operation/live": {
+      "get": {
+        "tags": [
+          "Operation"
+        ],
+        "summary": "Live Operation",
+        "description": "Reconciliation of the real book and the drift of each strategy that traded real money,\nmeasured over the trades closed since its approval in force (all of them when it has\nnone).",
+        "operationId": "live_operation_api_operation_live_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveOperationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/capital": {
+      "get": {
+        "tags": [
+          "Capital"
+        ],
+        "summary": "Capital",
+        "description": "The ladder, the current step and what it did, the pending step proposal with its\nevidence, and per strategy what blocks an approval and what blocks a real order now.",
+        "operationId": "capital_api_capital_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapitalView"
                 }
               }
             }
@@ -2342,6 +2483,109 @@
         ],
         "title": "CandleReport"
       },
+      "CapitalView": {
+        "properties": {
+          "live_enabled": {
+            "type": "boolean",
+            "title": "Live Enabled"
+          },
+          "killed": {
+            "type": "boolean",
+            "title": "Killed"
+          },
+          "ladder": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ladder"
+          },
+          "step": {
+            "type": "integer",
+            "title": "Step"
+          },
+          "cap": {
+            "type": "string",
+            "title": "Cap"
+          },
+          "room": {
+            "type": "string",
+            "title": "Room"
+          },
+          "live_cash": {
+            "type": "string",
+            "title": "Live Cash"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "strategy_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Id"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/StepProgressView"
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StepProposalView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyGateView"
+            },
+            "type": "array",
+            "title": "Strategies"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/LivePositionView"
+            },
+            "type": "array",
+            "title": "Positions"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "live_enabled",
+          "killed",
+          "ladder",
+          "step",
+          "cap",
+          "room",
+          "live_cash",
+          "started_at",
+          "strategy_id",
+          "progress",
+          "proposal",
+          "strategies",
+          "positions"
+        ],
+        "title": "CapitalView"
+      },
       "CatalogItem": {
         "properties": {
           "id": {
@@ -2712,6 +2956,46 @@
         ],
         "title": "ExperimentView"
       },
+      "FlattenInput": {
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "const": "CLOSE_LIVE_POSITIONS",
+            "title": "Confirm"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "title": "FlattenInput"
+      },
+      "FlattenView": {
+        "properties": {
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/OrderDetail"
+            },
+            "type": "array",
+            "title": "Orders"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skipped"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "orders",
+          "skipped"
+        ],
+        "title": "FlattenView"
+      },
       "Forgot": {
         "properties": {
           "email": {
@@ -2815,6 +3099,28 @@
               }
             ],
             "title": "Positions Closed"
+          },
+          "orders_cancelled": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orders Cancelled"
+          },
+          "orders_pending": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orders Pending"
           }
         },
         "additionalProperties": true,
@@ -2822,7 +3128,8 @@
         "required": [
           "killed"
         ],
-        "title": "KillResult"
+        "title": "KillResult",
+        "description": "`orders_cancelled` were confirmed closed at the broker during the pause;\n`orders_pending` could not be confirmed yet and keep being withdrawn by the worker."
       },
       "LessonInput": {
         "properties": {
@@ -3059,6 +3366,66 @@
         "type": "object",
         "title": "LessonUpdate"
       },
+      "LiveOperationView": {
+        "properties": {
+          "reconciliation": {
+            "$ref": "#/components/schemas/ReconciliationView"
+          },
+          "anchored": {
+            "type": "boolean",
+            "title": "Anchored"
+          },
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyDriftView"
+            },
+            "type": "array",
+            "title": "Strategies"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "reconciliation",
+          "anchored",
+          "strategies"
+        ],
+        "title": "LiveOperationView"
+      },
+      "LivePositionView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "cost": {
+            "type": "string",
+            "title": "Cost"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "agent_id",
+          "symbol",
+          "quantity",
+          "cost"
+        ],
+        "title": "LivePositionView"
+      },
       "Login": {
         "properties": {
           "email": {
@@ -3244,6 +3611,35 @@
               }
             ],
             "title": "Submitted At"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "reasons": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasons"
+          },
+          "reason_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Detail"
           }
         },
         "additionalProperties": true,
@@ -3261,7 +3657,10 @@
           "fee",
           "slippage_bps",
           "created_at",
-          "submitted_at"
+          "submitted_at",
+          "purpose",
+          "reasons",
+          "reason_detail"
         ],
         "title": "OrderDetail"
       },
@@ -3552,6 +3951,17 @@
               }
             ],
             "title": "Realized"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
           }
         },
         "additionalProperties": true,
@@ -4128,6 +4538,238 @@
         ],
         "title": "RiskInput"
       },
+      "StepDecisionInput": {
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "enum": [
+              "APPROVE_STEP",
+              "REJECT_STEP"
+            ],
+            "title": "Confirm"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "title": "StepDecisionInput"
+      },
+      "StepDecisionView": {
+        "properties": {
+          "proposal": {
+            "$ref": "#/components/schemas/StepProposalView"
+          },
+          "step": {
+            "type": "integer",
+            "title": "Step"
+          },
+          "cap": {
+            "type": "string",
+            "title": "Cap"
+          },
+          "strategy_status": {
+            "type": "string",
+            "title": "Strategy Status"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "proposal",
+          "step",
+          "cap",
+          "strategy_status"
+        ],
+        "title": "StepDecisionView"
+      },
+      "StepEvidence": {
+        "properties": {
+          "from_step": {
+            "type": "integer",
+            "title": "From Step"
+          },
+          "to_step": {
+            "type": "integer",
+            "title": "To Step"
+          },
+          "from_cap": {
+            "type": "string",
+            "title": "From Cap"
+          },
+          "to_cap": {
+            "type": "string",
+            "title": "To Cap"
+          },
+          "closed_trades": {
+            "type": "integer",
+            "title": "Closed Trades"
+          },
+          "min_trades": {
+            "type": "integer",
+            "title": "Min Trades"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "min_days": {
+            "type": "integer",
+            "title": "Min Days"
+          },
+          "pnl": {
+            "type": "string",
+            "title": "Pnl"
+          },
+          "unrealized": {
+            "type": "string",
+            "title": "Unrealized"
+          },
+          "drawdown": {
+            "type": "string",
+            "title": "Drawdown"
+          },
+          "max_drawdown": {
+            "type": "string",
+            "title": "Max Drawdown"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "from_step",
+          "to_step",
+          "from_cap",
+          "to_cap",
+          "closed_trades",
+          "min_trades",
+          "days",
+          "min_days",
+          "pnl",
+          "unrealized",
+          "drawdown",
+          "max_drawdown"
+        ],
+        "title": "StepEvidence",
+        "description": "What the real book did in the step the proposal wants to leave. Money as text."
+      },
+      "StepProgressView": {
+        "properties": {
+          "closed_trades": {
+            "type": "integer",
+            "title": "Closed Trades"
+          },
+          "min_trades": {
+            "type": "integer",
+            "title": "Min Trades"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "min_days": {
+            "type": "integer",
+            "title": "Min Days"
+          },
+          "pnl": {
+            "type": "string",
+            "title": "Pnl"
+          },
+          "unrealized": {
+            "type": "string",
+            "title": "Unrealized"
+          },
+          "drawdown": {
+            "type": "string",
+            "title": "Drawdown"
+          },
+          "max_drawdown": {
+            "type": "string",
+            "title": "Max Drawdown"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "closed_trades",
+          "min_trades",
+          "days",
+          "min_days",
+          "pnl",
+          "unrealized",
+          "drawdown",
+          "max_drawdown",
+          "missing"
+        ],
+        "title": "StepProgressView",
+        "description": "The current step. `missing` lists what still keeps a proposal from being made."
+      },
+      "StepProposalView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "strategy_id": {
+            "type": "string",
+            "title": "Strategy Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "CONFIRMED",
+              "DECLINED",
+              "VOID"
+            ],
+            "title": "Status"
+          },
+          "step": {
+            "type": "integer",
+            "title": "Step"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/StepEvidence"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "strategy_id",
+          "status",
+          "step",
+          "evidence",
+          "created_at",
+          "decided_at"
+        ],
+        "title": "StepProposalView"
+      },
       "StepUp": {
         "properties": {
           "password": {
@@ -4235,6 +4877,57 @@
         ],
         "title": "StrategyDriftView",
         "description": "Returns are fractions of the entry notional per closed trade (0.01 = 1%)."
+      },
+      "StrategyGateView": {
+        "properties": {
+          "strategy_id": {
+            "type": "string",
+            "title": "Strategy Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "approved": {
+            "type": "boolean",
+            "title": "Approved"
+          },
+          "live_agents": {
+            "type": "integer",
+            "title": "Live Agents"
+          },
+          "approval_blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Approval Blockers"
+          },
+          "send_blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Send Blockers"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "strategy_id",
+          "name",
+          "status",
+          "approved",
+          "live_agents",
+          "approval_blockers",
+          "send_blockers"
+        ],
+        "title": "StrategyGateView",
+        "description": "`approval_blockers` is why POST /approvals would refuse APPROVE_LIVE now;\n`send_blockers` is why a real order of this strategy would not leave now."
       },
       "SuitabilityView": {
         "properties": {

@@ -73,6 +73,13 @@ class Account(Base):
     paper_reconcile_status: Mapped[str | None] = mapped_column(String(12))
     paper_reconcile_reasons: Mapped[list | None] = mapped_column(JSON)
     paper_reconciled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    live_currency: Mapped[str | None] = mapped_column(String(8))
+    live_baseline: Mapped[dict | None] = mapped_column(JSON)
+    live_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    live_reconcile_status: Mapped[str | None] = mapped_column(String(12))
+    live_reconcile_reasons: Mapped[list | None] = mapped_column(JSON)
+    live_reconciled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    live_step_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class StrategyVersion(Base):
@@ -138,6 +145,7 @@ class Order(Base):
         CheckConstraint(f"mode IN {MODES}"),
         CheckConstraint("side IN ('BUY','SELL')"),
         CheckConstraint(f"state IN {ORDER_STATES}"),
+        CheckConstraint("purpose IN ('STRATEGY','FLATTEN','EXIT')"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
@@ -159,6 +167,9 @@ class Order(Base):
     client_order_id: Mapped[str] = mapped_column(String(36), default=_client_order_id)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     broker_fees: Mapped[dict | None] = mapped_column(JSON)
+    purpose: Mapped[str] = mapped_column(String(12), default="STRATEGY")
+    reasons: Mapped[list | None] = mapped_column(JSON)
+    reason_detail: Mapped[str | None] = mapped_column(String(300))
 
 
 class Execution(Base):
@@ -172,9 +183,12 @@ class Execution(Base):
 
 
 class Position(Base):
+    """One row per agent, symbol and book: a LIVE position never mixes with a PAPER one."""
+
     __tablename__ = "positions"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "agent_id", "symbol"),
+        UniqueConstraint("tenant_id", "agent_id", "symbol", "mode"),
+        CheckConstraint(f"mode IN {MODES}"),
         ForeignKeyConstraint(
             ["tenant_id", "agent_id"], ["trading_agents.tenant_id", "trading_agents.id"]
         ),
@@ -190,6 +204,7 @@ class Position(Base):
     quantity: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal(0))
     cost: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal(0))
     realized: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal(0))
+    mode: Mapped[str] = mapped_column(String(20), default="SIMULATION")
 
 
 class RiskDecision(Base):

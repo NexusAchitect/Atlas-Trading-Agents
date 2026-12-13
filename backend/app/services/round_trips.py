@@ -10,7 +10,7 @@ from app.models import Execution, Order
 
 @dataclass(frozen=True)
 class ClosedTrade:
-    """One paper round trip, from a flat position back to flat. `id` is its last execution."""
+    """One round trip of a book, from a flat position back to flat. `id` is its last execution."""
 
     id: str
     agent_id: str
@@ -34,13 +34,21 @@ class _Trip:
     slippage: Decimal = Decimal(0)
 
 
-def closed_trades(db: Session, tenant: str, agent_ids: list[str]) -> list[ClosedTrade]:
+def closed_trades(
+    db: Session,
+    tenant: str,
+    agent_ids: list[str],
+    mode: str = "PAPER",
+    since: datetime | None = None,
+) -> list[ClosedTrade]:
+    """Round trips of these agents in the book of `mode`, oldest first. With `since`, only the
+    ones closed from that moment on."""
     if not agent_ids:
         return []
     rows = db.execute(
         select(Execution, Order)
         .join(Order, Order.id == Execution.order_id)
-        .where(Order.tenant_id == tenant, Order.mode == "PAPER", Order.agent_id.in_(agent_ids))
+        .where(Order.tenant_id == tenant, Order.mode == mode, Order.agent_id.in_(agent_ids))
         .order_by(Execution.created_at, Execution.id)
     )
     trips: dict[tuple[str, str], _Trip] = {}
@@ -75,4 +83,6 @@ def closed_trades(db: Session, tenant: str, agent_ids: list[str]) -> list[Closed
                 )
             )
             del trips[key]
+    if since is not None:
+        found = [trade for trade in found if trade.closed_at >= since]
     return found

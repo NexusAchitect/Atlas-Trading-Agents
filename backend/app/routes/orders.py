@@ -20,7 +20,7 @@ from app.services.trading import SYNTHETIC_PRICE, lock_account, owned_agent, ris
 router = APIRouter(tags=["Orders"])
 DETAIL = (
     "id agent_id symbol side mode state quantity filled_quantity price fee slippage_bps "
-    "created_at submitted_at"
+    "created_at submitted_at purpose reasons reason_detail"
 )
 
 

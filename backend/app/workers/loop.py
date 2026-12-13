@@ -1,4 +1,5 @@
 import logging
+import threading
 import time
 
 from sqlalchemy import select
@@ -7,7 +8,7 @@ from app.config import settings
 from app.db import SessionLocal
 from app.models import Order
 from app.services.trading import process_order
-from app.workers.paper import run_paper
+from app.workers.execution import run_execution
 
 log = logging.getLogger("atlas.worker")
 
@@ -37,7 +38,8 @@ def autonomous() -> int:
         return emit(db)
 
 
-def maintain() -> int:
+def background() -> None:
+    """The slow jobs: market ingest and research, whose model call may take a minute."""
     cfg = settings()
     if cfg.market_ingest:
         from app.adapters.market import CcxtMarket
@@ -53,16 +55,35 @@ def maintain() -> int:
         if not ran:
             with SessionLocal.begin() as db:
                 produce(db)
-    return run_paper()
+
+
+def maintain() -> int:
+    """The slow jobs followed by one pass of the execution desk, in this thread."""
+    background()
+    return run_execution()
+
+
+def _background_forever(stop: threading.Event) -> None:
+    while not stop.is_set():
+        try:
+            background()
+        except Exception:
+            log.exception("Background iteration failed")
+        stop.wait(1)
 
 
 def run() -> None:
+    """Orders never wait for research: the slow jobs run in their own thread, so sending,
+    following and pausing keep their one-second pace while a model call is in flight."""
+    stop = threading.Event()
+    slow = threading.Thread(target=_background_forever, args=(stop,), daemon=True, name="slow")
+    slow.start()
     try:
         while True:
             try:
                 count = tick()
                 signaled = autonomous()
-                maintain()
+                run_execution()
                 if count or signaled:
                     log.info("processed=%s", count)
             except Exception:
@@ -70,3 +91,5 @@ def run() -> None:
             time.sleep(1)
     except KeyboardInterrupt:
         log.info("Worker stopped")
+    finally:
+        stop.set()

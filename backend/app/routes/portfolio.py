@@ -35,4 +35,4 @@ def check_portfolio(
 )
 def realized(user: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = db.scalars(select(Position).where(Position.tenant_id == user.tenant_id))
-    return [record(row, "id symbol quantity cost realized") for row in rows]
+    return [record(row, "id symbol quantity cost realized mode") for row in rows]
