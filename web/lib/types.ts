@@ -70,4 +70,27 @@ export type Experiment = components["schemas"]["ExperimentView"] & {
 export type ResearchInput = components["schemas"]["ResearchInput"];
 export type ProposeInput = components["schemas"]["ProposeInput"];
 
+/** Row of `GET /orders?mode=PAPER`. Decimals arrive as text. */
+export type PaperOrder = components["schemas"]["OrderDetail"];
+/** Response of `POST /orders/{id}/cancel`. */
+export type OrderCancelResult = components["schemas"]["CancelView"];
+export type PaperReconciliation = components["schemas"]["ReconciliationView"];
+/** Returns are fractions of the entry notional per closed trade (0.01 = 1%). */
+export type StrategyDrift = components["schemas"]["StrategyDriftView"];
+/** Response of `GET /operation/paper`. */
+export type PaperOperation = components["schemas"]["PaperOperationView"];
+
+/**
+ * Hand-written: the contract declares an order `state` as free text. These
+ * are the values of `ORDER_STATES` in the backend model.
+ */
+export type PaperOrderState =
+  | "QUEUED"
+  | "SUBMITTED"
+  | "PARTIAL"
+  | "FILLED"
+  | "REJECTED"
+  | "EXPIRED"
+  | "CANCELLED";
+
 export type { components, operations, paths } from "./generated";

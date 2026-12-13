@@ -841,4 +841,21 @@ footer {
   margin: 0;
   padding-left: 18px;
 }
+.dusk .well > section + section {
+  margin-top: 36px;
+}
+.dusk .well h2 {
+  font-family:
+    var(--font-wix-display), "Wix Madefor Display", ui-sans-serif, system-ui,
+    sans-serif;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  font-size: 24px;
+  margin-bottom: 6px;
+}
+.dusk table.ledger td,
+.dusk table.ledger th {
+  vertical-align: top;
+  padding-right: 16px;
+}
 

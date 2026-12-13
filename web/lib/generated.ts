@@ -336,10 +336,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Orders */
+        get: operations["list_orders_api_orders_get"];
         put?: never;
         /** Place Order */
         post: operations["place_order_api_orders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders/{order_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancel_api_orders__order_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -688,6 +706,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/operation/paper": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Paper Operation */
+        get: operations["paper_operation_api_operation_paper_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -839,6 +874,17 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** CancelView */
+        CancelView: {
+            /** Id */
+            id: string;
+            /** State */
+            state: string;
+            /** Filled Quantity */
+            filled_quantity: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** CandleBatch */
         CandleBatch: {
             /**
@@ -975,9 +1021,19 @@ export interface components {
             /** Status */
             status: string;
             /** Low */
-            low: string;
+            low: string | null;
             /** High */
-            high: string;
+            high: string | null;
+            /** Baseline */
+            baseline: string | null;
+            /** Realized */
+            realized: string | null;
+            /** Closed Trades */
+            closed_trades: number;
+            /** Min Trades */
+            min_trades: number;
+            /** Drifted */
+            drifted: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -1191,6 +1247,40 @@ export interface components {
             /** Otp */
             otp: string;
         };
+        /** OrderDetail */
+        OrderDetail: {
+            /** Id */
+            id: string;
+            /** Agent Id */
+            agent_id: string;
+            /** Symbol */
+            symbol: string;
+            /** Side */
+            side: string;
+            /** Mode */
+            mode: string;
+            /** State */
+            state: string;
+            /** Quantity */
+            quantity: string;
+            /** Filled Quantity */
+            filled_quantity: string;
+            /** Price */
+            price: string;
+            /** Fee */
+            fee: string;
+            /** Slippage Bps */
+            slippage_bps: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Submitted At */
+            submitted_at: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** OrderInput */
         OrderInput: {
             /** Agent Id */
@@ -1241,6 +1331,14 @@ export interface components {
             filled_trades: number;
             /** Window Met */
             window_met: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /** PaperOperationView */
+        PaperOperationView: {
+            reconciliation: components["schemas"]["ReconciliationView"];
+            /** Strategies */
+            strategies: components["schemas"]["StrategyDriftView"][];
         } & {
             [key: string]: unknown;
         };
@@ -1331,6 +1429,20 @@ export interface components {
             context?: {
                 [key: string]: unknown;
             };
+        };
+        /** ReconciliationView */
+        ReconciliationView: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "diverged" | "pending";
+            /** Reasons */
+            reasons: string[];
+            /** Checked At */
+            checked_at: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /** RecoverInput */
         RecoverInput: {
@@ -1445,6 +1557,36 @@ export interface components {
         StepUp: {
             /** Password */
             password: string;
+        };
+        /**
+         * StrategyDriftView
+         * @description Returns are fractions of the entry notional per closed trade (0.01 = 1%).
+         */
+        StrategyDriftView: {
+            /** Strategy Id */
+            strategy_id: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Agents */
+            agents: number;
+            /** Closed Trades */
+            closed_trades: number;
+            /** Min Trades */
+            min_trades: number;
+            /** Baseline */
+            baseline: string | null;
+            /** Low */
+            low: string | null;
+            /** High */
+            high: string | null;
+            /** Realized */
+            realized: string | null;
+            /** Drifted */
+            drifted: boolean;
+        } & {
+            [key: string]: unknown;
         };
         /** SuitabilityView */
         SuitabilityView: {
@@ -2110,6 +2252,37 @@ export interface operations {
             };
         };
     };
+    list_orders_api_orders_get: {
+        parameters: {
+            query?: {
+                mode?: ("SIMULATION" | "PAPER" | "LIVE") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderDetail"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     place_order_api_orders_post: {
         parameters: {
             query?: never;
@@ -2130,6 +2303,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_orders__order_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelView"];
                 };
             };
             /** @description Validation Error */
@@ -2520,7 +2724,6 @@ export interface operations {
         parameters: {
             query: {
                 strategy_id: string;
-                live_pnl: string;
             };
             header?: never;
             path?: never;
@@ -2771,6 +2974,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PositionRow"][];
+                };
+            };
+        };
+    };
+    paper_operation_api_operation_paper_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperOperationView"];
                 };
             };
         };
