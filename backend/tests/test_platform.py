@@ -157,6 +157,15 @@ def test_stale_candle_blocks_order(client):
     assert "STALE_MARKET_DATA" in denied.json()["reasons"]
 
 
+def test_market_candles_come_from_the_public_production_api():
+    from app.adapters.market import CcxtMarket
+
+    urls = CcxtMarket("binance")._exchange().urls["api"]
+    assert "api.binance.com" in urls["public"]
+    assert "testnet" not in urls["public"]
+    assert not CcxtMarket("binance")._exchange().apiKey
+
+
 def test_ingest_marks_open_candle_incomplete():
     class Feed:
         def fetch_ohlcv(self, symbol, timeframe, limit):

@@ -6,7 +6,10 @@ class MarketAdapter:
 
 
 class CcxtMarket(MarketAdapter):
-    def __init__(self, exchange_id: str = "binance", testnet: bool = True, client=None):
+    """Public candles only, no keys. The testnet keeps about eleven days of synthetic bars,
+    fewer than the approval policy needs, so research reads the production market."""
+
+    def __init__(self, exchange_id: str = "binance", testnet: bool = False, client=None):
         self.exchange_id = exchange_id
         self.testnet = testnet
         self.client = client
