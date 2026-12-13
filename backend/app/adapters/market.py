@@ -15,6 +15,8 @@ class CcxtMarket(MarketAdapter):
         self.client = client
 
     def _exchange(self):
+        """Built once: ccxt keeps the market list on the instance, and loading it costs
+        three exchangeInfo calls."""
         if self.client is not None:
             return self.client
         import ccxt
@@ -22,6 +24,7 @@ class CcxtMarket(MarketAdapter):
         exchange = getattr(ccxt, self.exchange_id)({"enableRateLimit": True})
         if self.testnet and hasattr(exchange, "set_sandbox_mode"):
             exchange.set_sandbox_mode(True)
+        self.client = exchange
         return exchange
 
     def fetch_ohlcv(

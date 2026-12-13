@@ -1,6 +1,7 @@
 import logging
 import threading
 import time
+from functools import lru_cache
 
 from sqlalchemy import select
 
@@ -38,15 +39,22 @@ def autonomous() -> int:
         return emit(db)
 
 
+@lru_cache(maxsize=4)
+def _market(exchange_id: str):
+    """One client for the life of the worker: this pass repeats every second."""
+    from app.adapters.market import CcxtMarket
+
+    return CcxtMarket(exchange_id)
+
+
 def background() -> None:
     """The slow jobs: market ingest and research, whose model call may take a minute."""
     cfg = settings()
     if cfg.market_ingest:
-        from app.adapters.market import CcxtMarket
         from app.workers.ingest import sync_known
 
         with SessionLocal.begin() as db:
-            sync_known(db, CcxtMarket(cfg.exchange_id))
+            sync_known(db, _market(cfg.exchange_id))
     if cfg.research_worker:
         from app.workers.research import produce, run_queued
 

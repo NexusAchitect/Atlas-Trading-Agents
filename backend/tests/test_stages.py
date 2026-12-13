@@ -129,6 +129,17 @@ def test_default_flags_gate_worker_jobs(monkeypatch):
     assert called == {"ingest": 1, "research": 1}
 
 
+def test_ingest_keeps_one_market_client_between_passes(monkeypatch):
+    seen = []
+    monkeypatch.setattr("app.workers.ingest.sync_known", lambda db, adapter: seen.append(adapter))
+    monkeypatch.setattr(settings(), "market_ingest", True)
+    maintain()
+    maintain()
+    assert len(seen) == 2
+    assert seen[0] is seen[1]
+    assert seen[0]._exchange() is seen[1]._exchange()
+
+
 def test_ingest_paginates_without_network():
     class Feed:
         def __init__(self):
