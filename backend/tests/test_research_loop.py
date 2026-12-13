@@ -1,4 +1,6 @@
+import inspect
 import json
+import re
 import urllib.error
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -11,6 +13,7 @@ from app.config import settings
 from app.db import SessionLocal
 from app.domain.approval import DEFAULT_POLICY
 from app.domain.backtest import required_bars
+from app.domain.strategy import on_bar
 from app.models import (
     Candle,
     Experiment,
@@ -26,7 +29,7 @@ from app.services.auditor import audit
 from app.services.generator import ProposalError, propose
 from app.services.llm import LlmError
 from app.services.market_data import store_candles
-from app.services.memory import add_lesson
+from app.services.memory import REPEAT_RULE, add_lesson, fingerprint, is_repeat
 from app.services.research import cycle
 from app.services.roles import AUDITOR, GENERATOR
 from app.worker import autonomous, maintain, tick
@@ -629,3 +632,56 @@ def test_remote_transport_request_and_failure(monkeypatch):
     monkeypatch.setattr(llm.urllib.request, "urlopen", refused)
     with pytest.raises(LlmError):
         llm.remote("system text", "user text")
+
+
+def test_cycle_writes_a_readable_rule_and_still_refuses_the_hypothesis(client, monkeypatch):
+    monkeypatch.setattr(settings(), "llm_api_key", "")
+    monkeypatch.setattr(
+        "app.services.research.walk_forward",
+        lambda *args, **kwargs: {
+            "reasons": ["MIN_TRADES"],
+            "test": {"equity": Decimal(0), "pnls": [], "drawdown": Decimal(0)},
+            "windows": 1,
+            "regime": "range",
+            "monte_carlo": "0",
+            "perturbation": [],
+        },
+    )
+    signup(client, "readable-rule@example.com")
+    code = inspect.getsource(on_bar)
+    bars = [{"close": "100", "open": "100", "high": "100", "low": "100"}]
+    with SessionLocal.begin() as db:
+        tenant = db.scalar(select(User.tenant_id))
+        first = cycle(db, tenant, HYPOTHESIS, code, bars)
+        assert first.status == "rejected"
+        lesson = db.scalar(select(Lesson))
+        assert lesson.kind == "guidance"
+        assert lesson.rule == REPEAT_RULE
+        assert re.fullmatch(r"[0-9a-fA-F]{64}", lesson.rule) is None
+        assert lesson.hypothesis_hash == fingerprint(HYPOTHESIS)
+        assert is_repeat(db, tenant, HYPOTHESIS, "")
+        assert not is_repeat(db, tenant, HYPOTHESIS, "o stop passa a ser declarado")
+        db.delete(first)
+        db.flush()
+        second = cycle(db, tenant, HYPOTHESIS.upper() + " !!", code, bars)
+        assert second.result == {"reasons": ["REPEATED_HYPOTHESIS"]}
+        rules = list(db.scalars(select(Lesson.rule)))
+        assert rules
+        assert all(re.fullmatch(r"[0-9a-fA-F]{64}", rule) is None for rule in rules)
+
+
+def test_repeat_still_matches_a_hash_left_in_rule(client):
+    signup(client, "legacy-rule@example.com")
+    digest = fingerprint(HYPOTHESIS)
+    with SessionLocal.begin() as db:
+        tenant = db.scalar(select(User.tenant_id))
+        add_lesson(db, tenant, "guidance", {}, "Hipótese antiga", "rejeitada", digest, "backtest")
+        legacy = db.scalar(select(Lesson))
+        assert legacy.hypothesis_hash == ""
+        assert legacy.rule == digest
+        assert is_repeat(db, tenant, HYPOTHESIS, "")
+        assert not is_repeat(db, tenant, HYPOTHESIS, "agora declaro o que muda")
+        db.delete(legacy)
+        db.flush()
+        add_lesson(db, tenant, "lock", {}, "Trava", "expressão", digest, "human")
+        assert is_repeat(db, tenant, HYPOTHESIS, "") is False

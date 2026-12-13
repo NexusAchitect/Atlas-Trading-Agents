@@ -44,6 +44,7 @@ class Lesson(Base):
     summary: Mapped[str] = mapped_column(Text)
     cause: Mapped[str] = mapped_column(Text)
     rule: Mapped[str] = mapped_column(Text)
+    hypothesis_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
     evidence_id: Mapped[str] = mapped_column(String(64), default="")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     origin: Mapped[str] = mapped_column(String(16))

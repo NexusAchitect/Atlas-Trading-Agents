@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.models import Lesson
 
+REPEAT_RULE = "Não repetir esta hipótese sem declarar o que muda"
+
 
 def fingerprint(hypothesis: str) -> str:
     tokens = re.findall(r"[a-z0-9]+", hypothesis.casefold())
@@ -16,10 +18,13 @@ def is_repeat(db: Session, tenant: str, hypothesis: str, change_note: str) -> bo
     digest = fingerprint(hypothesis)
     existing = db.scalar(
         select(Lesson).where(
-            Lesson.tenant_id == tenant, Lesson.evidence_id == digest, Lesson.active.is_(True)
+            Lesson.tenant_id == tenant,
+            Lesson.hypothesis_hash == digest,
+            Lesson.kind == "guidance",
         )
     )
     if existing is None:
+        # Guidance written before hypothesis_hash kept the digest in rule.
         prior = db.scalar(
             select(Lesson).where(
                 Lesson.tenant_id == tenant, Lesson.rule == digest, Lesson.kind == "guidance"
@@ -72,6 +77,7 @@ def add_lesson(
     rule: str,
     origin: str,
     evidence_id: str = "",
+    hypothesis_hash: str = "",
 ) -> Lesson:
     lesson = Lesson(
         tenant_id=tenant,
@@ -82,6 +88,7 @@ def add_lesson(
         rule=rule,
         origin=origin,
         evidence_id=evidence_id,
+        hypothesis_hash=hypothesis_hash,
     )
     db.add(lesson)
     return lesson

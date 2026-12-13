@@ -11,7 +11,14 @@ from app.domain.backtest import walk_forward
 from app.domain.strategy import on_bar
 from app.models import Experiment, StrategySource, StrategyVersion, uid
 from app.services.auditor import audit
-from app.services.memory import add_lesson, fingerprint, relevant, violated_locks
+from app.services.memory import (
+    REPEAT_RULE,
+    add_lesson,
+    fingerprint,
+    is_repeat,
+    relevant,
+    violated_locks,
+)
 from app.services.sandbox import available
 
 
@@ -138,12 +145,22 @@ def cycle(
         )
 
     def lesson(summary_text: str, cause: str) -> None:
-        add_lesson(db, tenant, "guidance", context, summary_text, cause, digest, "backtest", digest)
+        add_lesson(
+            db,
+            tenant,
+            "guidance",
+            context,
+            summary_text,
+            cause,
+            REPEAT_RULE,
+            "backtest",
+            digest,
+            hypothesis_hash=digest,
+        )
 
     lessons = relevant(db, tenant, context, hypothesis)
     locks = violated_locks(code, lessons)
-    prior = next((item for item in lessons if item.evidence_id == digest), None)
-    if prior and not change_note.strip():
+    if is_repeat(db, tenant, hypothesis, change_note):
         locks.append("REPEATED_HYPOTHESIS")
     if locks:
         lesson("Hipótese recusada antes do backtest", ", ".join(locks))
@@ -196,8 +213,9 @@ def cycle(
             context,
             "Backtest reprovado",
             ", ".join(result["reasons"]),
-            digest,
+            REPEAT_RULE,
             "backtest",
             experiment.id,
+            hypothesis_hash=digest,
         )
     return experiment
