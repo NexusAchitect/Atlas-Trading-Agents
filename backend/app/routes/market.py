@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.adapters.market import CcxtMarket
@@ -49,11 +49,17 @@ def pull_market(
 
 @router.get("/market/candles", response_model=MarketList)
 def list_candles(symbol: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    complete = (Instrument.symbol == symbol, Candle.complete.is_(True))
+    total = db.scalar(
+        select(func.count(Candle.id))
+        .join(Instrument, Instrument.id == Candle.instrument_id)
+        .where(*complete)
+    )
     rows = list(
         db.scalars(
             select(Candle)
             .join(Instrument, Instrument.id == Candle.instrument_id)
-            .where(Instrument.symbol == symbol, Candle.complete.is_(True))
+            .where(*complete)
             .order_by(Candle.open_time.desc())
             .limit(200)
         )
@@ -62,6 +68,7 @@ def list_candles(symbol: str, user: User = Depends(current_user), db: Session = 
     return {
         "price": str(price),
         "quoted_at": stamp,
+        "total": int(total or 0),
         "candles": [
             record(row, "timeframe open_time open high low close volume complete") for row in rows
         ],

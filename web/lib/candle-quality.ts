@@ -53,25 +53,28 @@ export function qualityNote(
   symbol: string,
   candles: CandleBar[],
   quotedAt: string,
+  total = candles.length,
 ) {
-  if (!candles.length) {
+  if (!total) {
     return `Cobertura de ${symbol}: nenhum candle completo. Qualidade: sem barras fechadas para avaliar. O laboratório precisa de pelo menos 12.`;
   }
   const issues = issuesFor(candles);
   const coverage = `Cobertura de ${symbol}: ${
-    candles.length === 1
-      ? "1 candle completo"
-      : `${candles.length} candles completos`
+    total === 1 ? "1 candle completo" : `${total} candles completos`
   }.`;
+  const listed =
+    candles.length === 1
+      ? "A tabela lista o mais recente."
+      : `A tabela lista os ${candles.length} mais recentes.`;
   const quality = issues.length
     ? `Qualidade: ${issues.join(", ")}.`
     : "Qualidade: sem duplicata, faixa incoerente ou lacuna maior que o timeframe.";
   const minimum =
-    candles.length < 12
+    total < 12
       ? " Ainda faltam barras para um ciclo de pesquisa (mínimo 12)."
       : "";
   const when = quotedAt
     ? ` Última cotação em ${new Date(quotedAt).toLocaleString("pt-BR")}.`
     : "";
-  return `${coverage} ${quality}${minimum}${when}`;
+  return `${coverage} ${listed} ${quality}${minimum}${when}`;
 }

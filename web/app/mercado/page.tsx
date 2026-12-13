@@ -6,7 +6,7 @@ import { useMarket } from "../../hooks/use-market";
 import { qualityNote } from "../../lib/candle-quality";
 
 export default function MarketPage() {
-  const { symbol, price, quotedAt, rows, note, ready, consult } = useMarket();
+  const { symbol, price, quotedAt, rows, total, note, ready, consult } = useMarket();
   const ordered = [...rows].sort(
     (a, b) => new Date(a.open_time).getTime() - new Date(b.open_time).getTime(),
   );
@@ -30,7 +30,7 @@ export default function MarketPage() {
         <button type="submit">Consultar</button>
       </form>
       {ready && !note && (
-        <p className="note">{qualityNote(symbol, ordered, quotedAt)}</p>
+        <p className="note">{qualityNote(symbol, ordered, quotedAt, total)}</p>
       )}
       <p className="quiet">Último fechamento {price || "—"}</p>
       {note && <p role="alert">{note}</p>}

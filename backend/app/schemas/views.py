@@ -134,6 +134,7 @@ class CandleReport(View):
 class MarketList(View):
     price: str
     quoted_at: datetime
+    total: int
     candles: list[dict]
 
 
