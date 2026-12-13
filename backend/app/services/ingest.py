@@ -26,9 +26,25 @@ def rows_from_ohlcv(symbol: str, timeframe: str, raw: list[list], now: datetime)
     return parsed
 
 
+PAGE = 1000  # Binance returns at most this many klines per request
+
+
 def ingest(db, adapter, symbol: str, timeframe: str, limit: int = 500) -> dict:
     from app.models import now
 
-    raw = adapter.fetch_ohlcv(symbol, timeframe, limit)
-    rows = rows_from_ohlcv(symbol, timeframe, raw, now())
+    moment = now()
+    if limit <= PAGE:
+        raw = adapter.fetch_ohlcv(symbol, timeframe, limit)
+    else:
+        step_ms = FRAME_SECONDS[timeframe] * 1000
+        cursor = int(moment.timestamp() * 1000) - limit * step_ms
+        raw = []
+        while len(raw) < limit:
+            page = adapter.fetch_ohlcv(symbol, timeframe, min(PAGE, limit - len(raw)), since=cursor)
+            fresh = [item for item in page if item[0] >= cursor]
+            if not fresh:
+                break
+            raw.extend(fresh)
+            cursor = fresh[-1][0] + 1
+    rows = rows_from_ohlcv(symbol, timeframe, raw, moment)
     return store_candles(db, "binance", "spot", rows)

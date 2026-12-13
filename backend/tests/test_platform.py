@@ -166,6 +166,28 @@ def test_market_candles_come_from_the_public_production_api():
     assert not CcxtMarket("binance")._exchange().apiKey
 
 
+def test_ingest_pages_past_the_exchange_cap():
+    hour = 3_600_000
+
+    class Feed:
+        def __init__(self):
+            self.calls = []
+
+        def fetch_ohlcv(self, symbol, timeframe, limit, since=None):
+            self.calls.append((since, limit))
+            stop = int(datetime.now(UTC).timestamp() * 1000) - hour
+            start = since - since % hour + hour
+            stamps = range(start, stop, hour)
+            return [[t, 10, 11, 9, 10, 1] for t in list(stamps)[: min(limit, 1000)]]
+
+    feed = Feed()
+    with SessionLocal.begin() as db:
+        report = ingest(db, feed, "ETH/USDT", "1h", 1500)
+    assert [limit for _, limit in feed.calls[:2]] == [1000, 500]
+    assert feed.calls[1][0] > feed.calls[0][0]
+    assert report["stored"] >= 1497
+
+
 def test_ingest_marks_open_candle_incomplete():
     class Feed:
         def fetch_ohlcv(self, symbol, timeframe, limit):
