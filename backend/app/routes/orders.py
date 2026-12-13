@@ -1,5 +1,6 @@
 import hashlib
 import json
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -9,13 +10,37 @@ from app.db import get_db
 from app.models import Order, User
 from app.routes.serialize import record
 from app.schemas import OrderInput
-from app.schemas.views import OrderRow
+from app.schemas.views import CancelView, OrderDetail, OrderRow
 from app.services.audit import audit
 from app.services.market_data import quote as market_quote
-from app.services.security import verified_user
+from app.services.order_cancel import cancel_order
+from app.services.security import current_user, verified_user
 from app.services.trading import SYNTHETIC_PRICE, lock_account, owned_agent, risk_check
 
 router = APIRouter(tags=["Orders"])
+DETAIL = (
+    "id agent_id symbol side mode state quantity filled_quantity price fee slippage_bps "
+    "created_at submitted_at"
+)
+
+
+@router.get("/orders", response_model=list[OrderDetail])
+def list_orders(
+    mode: Literal["SIMULATION", "PAPER", "LIVE"] | None = None,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    query = select(Order).where(Order.tenant_id == user.tenant_id)
+    if mode is not None:
+        query = query.where(Order.mode == mode)
+    rows = db.scalars(query.order_by(Order.created_at.desc(), Order.id).limit(100))
+    return [record(row, DETAIL) for row in rows]
+
+
+@router.post("/orders/{order_id}/cancel", response_model=CancelView)
+def cancel(order_id: str, user: User = Depends(verified_user), db: Session = Depends(get_db)):
+    order = cancel_order(db, user.tenant_id, order_id, user.id)
+    return record(order, "id state filled_quantity")
 
 
 @router.post("/orders", response_model=OrderRow, response_model_exclude_unset=True)

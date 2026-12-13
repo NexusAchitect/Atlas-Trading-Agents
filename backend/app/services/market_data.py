@@ -75,6 +75,7 @@ def store_candles(db: Session, venue: str, kind: str, rows: list[dict]) -> dict:
                 maker_fee=Decimal("0.001"),
                 taker_fee=Decimal("0.001"),
                 margin_rate=Decimal("0.1") if kind == "future" else None,
+                quote_currency=row["symbol"].split(":")[0].partition("/")[2][:8] or "USDT",
             )
             db.add(instrument)
             db.flush()

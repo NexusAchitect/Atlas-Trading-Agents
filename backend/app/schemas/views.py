@@ -56,6 +56,28 @@ class OrderRow(View):
     created_at: datetime | None = None
 
 
+class OrderDetail(View):
+    id: str
+    agent_id: str
+    symbol: str
+    side: str
+    mode: str
+    state: str
+    quantity: Decimal
+    filled_quantity: Decimal
+    price: Decimal
+    fee: Decimal
+    slippage_bps: Decimal
+    created_at: datetime
+    submitted_at: datetime | None
+
+
+class CancelView(View):
+    id: str
+    state: str
+    filled_quantity: Decimal
+
+
 class KillResult(View):
     killed: bool
     positions_closed: bool | None = None
@@ -160,8 +182,13 @@ class ApprovalView(View):
 
 class DriftView(View):
     status: str
-    low: str
-    high: str
+    low: str | None
+    high: str | None
+    baseline: str | None
+    realized: str | None
+    closed_trades: int
+    min_trades: int
+    drifted: bool
 
 
 class PreviewView(View):

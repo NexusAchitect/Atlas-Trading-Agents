@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from conftest import ANSWERS, agent_ready, signup
+from paper_kit import connect, mark, paper_agent, place, publish, round_trip
 from sqlalchemy import select
 
 from app.adapters.brokers import (
@@ -25,7 +26,6 @@ from app.models import (
     Agent,
     AuditEvent,
     Execution,
-    Experiment,
     Instrument,
     Lesson,
     LlmSpend,
@@ -37,6 +37,7 @@ from app.models import (
     now,
 )
 from app.services.backup import drill, run_drill
+from app.services.drift import MIN_CLOSED_TRADES
 from app.services.lifecycle import live_blockers, promote_candidate, step_advances
 from app.services.llm import SpendCap, complete
 from app.services.research import cycle
@@ -545,22 +546,11 @@ def test_price_band_concentration_and_day_roll(client):
 
 def test_paper_dispatch_reconcile_and_drift(client, monkeypatch):
     signup(client, "paper@example.com")
-    agent = agent_ready(client)
-    saved = client.post(
-        "/api/brokers/credentials",
-        json={
-            "venue": "binance",
-            "mode": "PAPER",
-            "api_key": "paper-key",
-            "api_secret": "paper-secret",
-        },
-    )
-    assert saved.status_code == 201, saved.text
-    switched = client.post(
-        f"/api/agents/{agent['id']}/mode",
-        json={"mode": "PAPER", "confirm": "ENABLE_PAPER"},
-    )
-    assert switched.status_code == 200, switched.text
+    exchange = connect(monkeypatch)
+    publish("paper-demo", ["0.01", "0.01"])
+    publish("robust-demo", ["0.01", "0.01"])
+    agent = paper_agent(client, strategy_id="paper-demo")
+    mark(client, "100")
     placed = client.post(
         "/api/orders",
         json={"agent_id": agent["id"], "quantity": "1", "idempotency_key": "paper-order-1"},
@@ -570,30 +560,6 @@ def test_paper_dispatch_reconcile_and_drift(client, monkeypatch):
     assert tick() == 0
     assert Decimal(client.get("/api/dashboard").json()["account"]["cash"]) == Decimal("100000")
 
-    class Fake:
-        def __init__(self):
-            self.sent = None
-
-        def submit(self, order):
-            self.sent = order
-            from app.adapters.brokers import BrokerOrder
-
-            return BrokerOrder(order.client_order_id, "FILLED", order.quantity, order.price)
-
-        def balances(self):
-            return {"USD": Decimal("99900")}
-
-        def open_orders(self):
-            return []
-
-        def cancel(self, client_order_id, symbol=""):
-            return None
-
-        def fetch_order(self, client_order_id, symbol=""):
-            return None
-
-    fake = Fake()
-    monkeypatch.setattr("app.services.dispatch.BROKER_FACTORY", lambda db, tenant, mode: fake)
     seen = {"reconcile": 0}
     from app.services.reconcile import reconcile as real_reconcile
 
@@ -601,45 +567,49 @@ def test_paper_dispatch_reconcile_and_drift(client, monkeypatch):
         seen["reconcile"] += 1
         return real_reconcile(db, tenant, broker)
 
-    monkeypatch.setattr("app.workers.loop.reconcile", wrapped)
-    with SessionLocal.begin() as db:
-        user = db.scalar(select(User))
-        db.add(
-            StrategyVersion(
-                id="robust-demo",
-                name="Robust demo",
-                version="9",
-                code_hash="abc",
-                status="robust",
-                simulation_only=True,
-                description="Paper drift fixture",
-            )
-        )
-        db.add(
-            Experiment(
-                tenant_id=user.tenant_id,
-                hypothesis="drift baseline",
-                hypothesis_fp="fp-drift-demo",
-                code=CODE,
-                code_hash="abc",
-                params={},
-                result={"equity": "100000", "pnls": ["1"], "drawdown": "0"},
-                status="robust",
-            )
-        )
+    monkeypatch.setattr("app.workers.paper.reconcile", wrapped)
     assert maintain() == 1
-    assert fake.sent.client_order_id == "paper-order-1"
     assert seen["reconcile"] == 1
     with SessionLocal() as db:
         order = db.scalar(select(Order).where(Order.idempotency_key == "paper-order-1"))
+        assert order.state == "SUBMITTED"
+        assert order.client_order_id != "paper-order-1"
+        assert list(exchange.book) == [order.client_order_id]
+    exchange.fill(order.client_order_id, "1")
+    assert maintain() == 0
+    assert seen["reconcile"] == 2
+    with SessionLocal() as db:
+        order = db.scalar(select(Order).where(Order.idempotency_key == "paper-order-1"))
         account = db.scalar(select(Account))
-        version = db.get(StrategyVersion, "robust-demo")
-        lessons = list(db.scalars(select(Lesson)))
         assert order.state == "FILLED"
         assert account.cash == Decimal("100000")
-        assert account.paper_cash == Decimal("99900")
-        assert version.status == "demoted"
-        assert any(item.cause == "drift" for item in lessons)
+        assert account.paper_cash == Decimal("9900")
+        assert account.paper_reconcile_status == "ok"
+        assert db.get(StrategyVersion, "paper-demo").status == "robust"
+        assert db.get(StrategyVersion, "robust-demo").status == "robust"
+        assert list(db.scalars(select(Lesson))) == []
+        assert db.get(Agent, agent["id"]).state == "MONITORING"
+
+    mark(client, "98")
+    closing = place(client, agent, "paper-order-1-close", side="SELL")
+    assert maintain() == 1
+    exchange.fill(closing.client_order_id, "1")
+    assert maintain() == 0
+    for index in range(MIN_CLOSED_TRADES - 2):
+        round_trip(client, exchange, agent, f"paper-trip-{index}", "100", "98")
+    with SessionLocal() as db:
+        assert db.get(StrategyVersion, "paper-demo").status == "robust"
+    round_trip(client, exchange, agent, "paper-trip-last", "100", "98")
+    with SessionLocal() as db:
+        account = db.scalar(select(Account))
+        lessons = list(db.scalars(select(Lesson)))
+        assert db.get(StrategyVersion, "paper-demo").status == "demoted"
+        assert db.get(StrategyVersion, "robust-demo").status == "robust"
+        assert db.get(Agent, agent["id"]).state == "SUSPENDED"
+        assert account.cash == Decimal("100000")
+        assert account.paper_cash == Decimal("9980")
+        assert account.paper_reconcile_status == "ok"
+        assert [item.origin for item in lessons if item.cause.startswith("drift")] == ["live"]
     alert = json.loads((settings().mail_dir.parent / "alerts" / "latest.json").read_text())
     assert "demoted" in alert["message"]
 

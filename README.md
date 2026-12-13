@@ -73,6 +73,24 @@ bwrap --unshare-all --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib
 
 Se o comando falhar, a pesquisa com código gerado falha fechado (`isolation unavailable`) e a simulação continua igual. No Docker Compose o isolamento não fica disponível com as opções padrão; use a aplicação no host para a pesquisa autônoma. Detalhes em [Riscos](docs/RISKS.md).
 
+### Paper na testnet da Binance (opcional)
+
+Um agente em PAPER envia ordens limite para a testnet spot da Binance pelo `CcxtBroker`. Salve a chave e o segredo **da testnet** em `POST /api/brokers/credentials` (modo `PAPER`, venue `binance`) e troque o agente para PAPER em `POST /api/agents/{id}/mode`. O worker envia, acompanha até um estado final, reconcilia, revisa os trades fechados e mede o desvio. LIVE continua sem enviar nada.
+
+| Variável | Padrão | Efeito |
+|---|---|---|
+| `ORDER_TTL_SECONDS` | `300` | Ordem PAPER sem estado final depois desse tempo é cancelada na corretora e, confirmado o cancelamento, vira `EXPIRED`. |
+| `PAPER_POLL_SECONDS` | `5` | Intervalo entre consultas à corretora sobre ordens abertas e entre novas tentativas de um envio sem resposta. Ordem nova sai na passada seguinte do worker. |
+| `RECONCILE_INTERVAL_SECONDS` | `60` | Intervalo entre reconciliações de saldo, posições e ordens abertas. |
+
+Para conferir o caminho real com as suas chaves de testnet, na pasta `backend`:
+
+```bash
+BINANCE_TESTNET_KEY=... BINANCE_TESTNET_SECRET=... PYTHONPATH=. uv run python ../scripts/verify-testnet.py
+```
+
+O script usa o mesmo `CcxtBroker` do worker, recusa-se a continuar se o modo sandbox não estiver ativo, envia uma ordem longe do mercado, confirma `SUBMITTED`, cancela e confirma; depois envia uma ordem pequena que executa, confirma `FILLED` e mostra taxa e saldo. Sai com código diferente de zero em qualquer falha. `VERIFY_SYMBOL` troca o par (padrão `BTC/USDT`). **Esse script não foi executado nesta entrega** (não havia chaves): o caminho PAPER foi verificado só contra uma Binance emulada dentro do cliente ccxt real, sem rede.
+
 ## Docker completo
 
 ```bash
@@ -115,7 +133,7 @@ E2E: mantenha API, web e worker ativos. Use `npx playwright install chromium` na
 
 - SIMULAÇÃO: ledger local, `SYNTH-ETF` a 100 sem taxa, kill switch, risco e auditoria. O worker só preenche ordens SIMULATION.
 - PESQUISA: ciclo com backtest (walk-forward, regime, Monte Carlo, perturbação e penalidade por tentativas). O LLM só entra se houver transporte ou `LLM_API_KEY`: o gerador propõe hipótese e código em JSON validado e o auditor devolve um veredito estruturado. Com `RESEARCH_WORKER=true` o worker propõe, audita, testa e publica sozinho. Um experimento aprovado grava uma versão nova da estratégia, sempre `simulation_only`; a versão anterior não é alterada.
-- PAPER: despacho por `BrokerAdapter`, com caixa separado do caixa de simulação. Os testes usam um adapter falso. O código não chama a rede da Binance.
+- PAPER: ordens limite na testnet spot da Binance pelo `CcxtBroker`, com caixa separado do caixa de simulação. Cada ordem é acompanhada até `FILLED`, `CANCELLED`, `EXPIRED` ou `REJECTED`; o fill entra pela diferença, com a taxa real. O livro local é reconciliado com saldo, posições e ordens da corretora, e o desvio só rebaixa a estratégia do próprio agente depois de 10 trades fechados. Os testes põem uma Binance emulada dentro do cliente ccxt real; nenhuma chamada foi feita à rede da Binance nesta entrega.
 - LIVE: a flag `live_trading_enabled` continua falsa. Promoção automática para no máximo `candidate`. LIVE exige aprovação humana, 30 dias e 30 fills paper daquela estratégia, e slippage dentro da tolerância. Alpaca e IBKR montam o pedido e não enviam sem cliente real. MetaTrader 5 só roda no Windows.
 - SANDBOX: código de estratégia não embutido roda dentro do `bwrap`, sem rede e sem acesso ao home ou ao repositório, com limite de CPU e de memória. Sem `bwrap` utilizável ele falha fechado. Não é barreira contra exploit de kernel; veja [Riscos](docs/RISKS.md).
 - PENDENTE: RLS/RBAC, consentimentos, conformidade, mobile, billing, produção e a divisão da interface. O Playwright desta jornada não foi executado nesta rodada.

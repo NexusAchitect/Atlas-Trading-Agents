@@ -36,9 +36,10 @@ from app.models import (
 )
 from app.services.auditor import audit
 from app.services.backup import drill
+from app.services.drift import BAND_FLOOR, band
 from app.services.generator import propose
 from app.services.ingest import ingest
-from app.services.lifecycle import drift_band, drifted, live_blockers
+from app.services.lifecycle import live_blockers
 from app.services.llm import SpendCap, charge
 from app.services.market_data import assess, quote
 from app.services.memory import relevant, violated_locks
@@ -503,7 +504,8 @@ def test_paper_live_gates_and_adapters(client, monkeypatch):
     ]
     assert notional_cap(0) == Decimal(100)
     assert slippage_bps(Decimal(100), Decimal(101)) == Decimal(100)
-    assert drifted(Decimal(-10), Decimal(-1), Decimal(1))
+    assert band(Decimal("0.01")) == (Decimal("0.005"), Decimal("0.015"))
+    assert band(Decimal(0)) == (-BAND_FLOOR, BAND_FLOOR)
     plan = drill()
     assert plan["backup"][0] == "pg_dump"
     assert "experiments" in plan["tables"]
@@ -611,7 +613,7 @@ def test_kill_closes_at_symbol_quote(client):
     assert Decimal(sell["price"]) == Decimal(130)
 
 
-def test_backtest_equity_is_the_drift_baseline(client):
+def test_backtest_returns_are_the_drift_baseline(client):
     signup(client, "drift@example.com")
     stamp = datetime.now(UTC) - timedelta(hours=20)
     candles = [_candle("BTC/USDT", stamp + timedelta(hours=index)) for index in range(12)]
@@ -622,21 +624,34 @@ def test_backtest_equity_is_the_drift_baseline(client):
     result = listed[0]["result"]
     assert isinstance(result["pnls"], list)
     assert all(isinstance(item, str) for item in result["pnls"])
-    equity = Decimal(result["equity"])
-    assert equity > 1000
+    assert isinstance(result["returns"], list)
+    assert all(isinstance(item, str) for item in result["returns"])
+    assert Decimal(result["equity"]) > 1000
     assert Decimal(result["drawdown"]) >= 0
     with SessionLocal.begin() as db:
         experiment = db.get(Experiment, listed[0]["id"])
         experiment.status = "robust"
-    reviewed = client.post(
-        "/api/reviews/drift",
-        params={"strategy_id": "synthetic-trend-v1", "live_pnl": "0"},
-    )
+    unlinked = client.post("/api/reviews/drift", params={"strategy_id": "synthetic-trend-v1"})
+    assert unlinked.status_code == 200, unlinked.text
+    assert unlinked.json()["baseline"] is None
+    assert unlinked.json()["low"] is None
+    assert unlinked.json()["high"] is None
+    assert unlinked.json()["status"] == "SIMULATION_ONLY"
+    with SessionLocal.begin() as db:
+        experiment = db.get(Experiment, listed[0]["id"])
+        experiment.strategy_id = "synthetic-trend-v1"
+        experiment.result = {**experiment.result, "returns": ["0.03", "0.01"]}
+    reviewed = client.post("/api/reviews/drift", params={"strategy_id": "synthetic-trend-v1"})
     assert reviewed.status_code == 200, reviewed.text
-    low, high = drift_band(equity)
-    assert Decimal(reviewed.json()["low"]) == low
-    assert Decimal(reviewed.json()["high"]) == high
-    assert reviewed.json()["status"] == "demoted"
+    body = reviewed.json()
+    low, high = band(Decimal("0.02"))
+    assert Decimal(body["baseline"]) == Decimal("0.02")
+    assert Decimal(body["low"]) == low
+    assert Decimal(body["high"]) == high
+    assert body["closed_trades"] == 0
+    assert body["realized"] is None
+    assert body["drifted"] is False
+    assert body["status"] == "SIMULATION_ONLY"
 
 
 def test_lesson_list_includes_inactive(client):

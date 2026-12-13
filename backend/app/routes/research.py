@@ -1,5 +1,3 @@
-from decimal import Decimal
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -7,17 +5,16 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.domain.approval import DEFAULT_POLICY
-from app.models import Experiment, StrategyVersion, User
+from app.domain.strategy import STRATEGY_ID
+from app.models import Experiment, StrategySource, StrategyVersion, User
 from app.routes.serialize import record
 from app.schemas import ProposeInput, ResearchInput
 from app.schemas.views import DriftView, ExperimentView, PreviewView
-from app.services.alerts import notify
 from app.services.audit import audit
 from app.services.bars import MIN_BARS, load_bars
+from app.services.drift import MIN_CLOSED_TRADES, enforce
 from app.services.generator import ProposalError, propose
-from app.services.lifecycle import drift_band, drifted
 from app.services.llm import LlmError, SpendCap
-from app.services.memory import add_lesson
 from app.services.research import cycle
 from app.services.sandbox import available
 from app.services.security import current_user, verified_user
@@ -26,10 +23,6 @@ from app.services.trading import owned_agent, strategy_source
 
 router = APIRouter(tags=["Research"])
 DEFAULT_SYMBOL = "BTC/USDT"
-
-
-def money(value) -> Decimal:
-    return Decimal(str(value or "0"))
 
 
 def _bars(db: Session, context: dict) -> list[dict]:
@@ -140,40 +133,36 @@ def preview_signals(
     agent_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)
 ):
     agent = owned_agent(db, user.tenant_id, agent_id)
-    bar_time, found = intents_for(db, agent, strategy_source())
+    stored = db.get(StrategySource, agent.strategy_id)
+    if stored is not None:
+        source = stored.source
+    elif agent.strategy_id == STRATEGY_ID:
+        source = strategy_source()
+    else:
+        return {"bar_time": "", "intents": []}
+    bar_time, found = intents_for(db, agent, source)
     return {"bar_time": bar_time, "intents": found}
+
+
+def _text(value) -> str | None:
+    return None if value is None else str(value)
 
 
 @router.post("/reviews/drift", response_model=DriftView)
 def review_drift(
-    strategy_id: str,
-    live_pnl: str,
-    user: User = Depends(verified_user),
-    db: Session = Depends(get_db),
+    strategy_id: str, user: User = Depends(verified_user), db: Session = Depends(get_db)
 ):
     version = db.get(StrategyVersion, strategy_id)
     if version is None:
         raise HTTPException(404, "Strategy not found")
-    experiment = db.scalar(
-        select(Experiment)
-        .where(Experiment.tenant_id == user.tenant_id, Experiment.status == "robust")
-        .limit(1)
-    )
-    baseline = money(experiment.result.get("equity", "0")) if experiment else money("0")
-    low, high = drift_band(baseline)
-    live = money(live_pnl)
-    if drifted(live, low, high):
-        version.status = "demoted"
-        add_lesson(
-            db,
-            user.tenant_id,
-            "guidance",
-            {"strategy_id": strategy_id},
-            "Resultado ao vivo saiu da faixa do backtest",
-            "drift",
-            "revalidate",
-            "live",
-            strategy_id,
-        )
-        notify(f"Strategy {strategy_id} demoted")
-    return {"status": version.status, "low": str(low), "high": str(high)}
+    report = enforce(db, user.tenant_id, strategy_id, user.id)
+    return {
+        "status": version.status,
+        "low": _text(report.low),
+        "high": _text(report.high),
+        "baseline": _text(report.baseline),
+        "realized": _text(report.realized),
+        "closed_trades": report.closed_trades,
+        "min_trades": MIN_CLOSED_TRADES,
+        "drifted": report.drifted,
+    }

@@ -28,7 +28,11 @@ def kill(body: KillInput, user: User = Depends(verified_user), db: Session = Dep
         agent.state = "SUSPENDED"
     if body.cancel_pending:
         for order in db.scalars(
-            select(Order).where(Order.tenant_id == user.tenant_id, Order.state == "QUEUED")
+            select(Order).where(
+                Order.tenant_id == user.tenant_id,
+                Order.state == "QUEUED",
+                Order.submitted_at.is_(None),
+            )
         ):
             order.state = "CANCELLED"
     closed = False
@@ -37,6 +41,8 @@ def kill(body: KillInput, user: User = Depends(verified_user), db: Session = Dep
             select(Position).where(Position.tenant_id == user.tenant_id, Position.quantity > 0)
         ):
             agent = owned_agent(db, user.tenant_id, position.agent_id)
+            if agent.mode != "SIMULATION":
+                continue
             fill_price, _, _ = market_quote(db, position.symbol)
             if fill_price <= 0:
                 fill_price = SYNTHETIC_PRICE

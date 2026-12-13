@@ -44,6 +44,10 @@ def _result(report: dict, attempts: int) -> dict:
         "passed": not reasons,
         "equity": str(test["equity"]),
         "pnls": [str(item) for item in test["pnls"]],
+        "returns": [
+            str(Decimal(str(item)).quantize(Decimal("0.00000001")))
+            for item in test.get("returns", [])
+        ],
         "drawdown": str(test["drawdown"]),
         "attempts": attempts,
         "windows": report.get("windows", 1),
@@ -86,7 +90,7 @@ def _store(
     return experiment
 
 
-def _publish(db: Session, hypothesis: str, code: str) -> str:
+def _publish(db: Session, experiment: Experiment, hypothesis: str, code: str) -> str:
     version_id = uid()
     db.add(
         StrategyVersion(
@@ -101,6 +105,7 @@ def _publish(db: Session, hypothesis: str, code: str) -> str:
     )
     db.flush()
     db.add(StrategySource(strategy_id=version_id, source=code))
+    experiment.strategy_id = version_id
     return version_id
 
 
@@ -181,7 +186,7 @@ def cycle(
     db.flush()
     if result["passed"]:
         published = dict(result)
-        published["strategy_id"] = _publish(db, hypothesis, code)
+        published["strategy_id"] = _publish(db, experiment, hypothesis, code)
         experiment.result = published
     else:
         add_lesson(

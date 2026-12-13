@@ -87,15 +87,6 @@ def live_blockers(db: Session, tenant: str, strategy_id: str) -> list[str]:
     return reasons
 
 
-def drift_band(backtest_pnl: Decimal) -> tuple[Decimal, Decimal]:
-    width = max(abs(backtest_pnl) * Decimal("0.5"), Decimal("1"))
-    return backtest_pnl - width, backtest_pnl + width
-
-
-def drifted(live_pnl: Decimal, low: Decimal, high: Decimal) -> bool:
-    return live_pnl < low or live_pnl > high
-
-
 def step_advances(pnl: Decimal, drawdown: Decimal) -> bool:
     return pnl > 0 and drawdown <= Decimal("0.10")
 

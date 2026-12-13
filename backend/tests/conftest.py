@@ -56,6 +56,24 @@ def clean_database(migrated_database):
         seed(db)
 
 
+@pytest.fixture(autouse=True)
+def paper_desk(monkeypatch):
+    """No test opens a real exchange connection; the paper worker runs with no waiting."""
+    from app.adapters.ccxt_broker import CcxtBroker
+    from app.config import settings
+    from app.services import dispatch
+    from app.workers import paper
+
+    def offline(self):
+        raise AssertionError("Tests must not connect to a real exchange")
+
+    monkeypatch.setattr(CcxtBroker, "_connect", offline)
+    monkeypatch.setattr(settings(), "paper_poll_seconds", 0)
+    monkeypatch.setattr(settings(), "reconcile_interval_seconds", 0)
+    dispatch._brokers.clear()
+    paper.reset()
+
+
 @pytest.fixture
 def client():
     with TestClient(app) as client:

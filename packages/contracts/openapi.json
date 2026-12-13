@@ -743,6 +743,62 @@
       }
     },
     "/api/orders": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "List Orders",
+        "operationId": "list_orders_api_orders_get",
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "SIMULATION",
+                    "PAPER",
+                    "LIVE"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderDetail"
+                  },
+                  "title": "Response List Orders Api Orders Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "Orders"
@@ -750,14 +806,14 @@
         "summary": "Place Order",
         "operationId": "place_order_api_orders_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/OrderInput"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -766,6 +822,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OrderRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{order_id}/cancel": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Cancel",
+        "operationId": "cancel_api_orders__order_id__cancel_post",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelView"
                 }
               }
             }
@@ -1260,15 +1358,6 @@
               "type": "string",
               "title": "Strategy Id"
             }
-          },
-          {
-            "name": "live_pnl",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Live Pnl"
-            }
           }
         ],
         "responses": {
@@ -1577,6 +1666,27 @@
                   },
                   "type": "array",
                   "title": "Response Realized Api Positions Realized Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/operation/paper": {
+      "get": {
+        "tags": [
+          "Operation"
+        ],
+        "summary": "Paper Operation",
+        "operationId": "paper_operation_api_operation_paper_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperOperationView"
                 }
               }
             }
@@ -2041,6 +2151,30 @@
         ],
         "title": "BrokerRow"
       },
+      "CancelView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "filled_quantity": {
+            "type": "string",
+            "title": "Filled Quantity"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "filled_quantity"
+        ],
+        "title": "CancelView"
+      },
       "CandleBatch": {
         "properties": {
           "venue": {
@@ -2380,12 +2514,60 @@
             "title": "Status"
           },
           "low": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Low"
           },
           "high": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "High"
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline"
+          },
+          "realized": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Realized"
+          },
+          "closed_trades": {
+            "type": "integer",
+            "title": "Closed Trades"
+          },
+          "min_trades": {
+            "type": "integer",
+            "title": "Min Trades"
+          },
+          "drifted": {
+            "type": "boolean",
+            "title": "Drifted"
           }
         },
         "additionalProperties": true,
@@ -2393,7 +2575,12 @@
         "required": [
           "status",
           "low",
-          "high"
+          "high",
+          "baseline",
+          "realized",
+          "closed_trades",
+          "min_trades",
+          "drifted"
         ],
         "title": "DriftView"
       },
@@ -2995,6 +3182,89 @@
         ],
         "title": "OTPInput"
       },
+      "OrderDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "side": {
+            "type": "string",
+            "title": "Side"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "filled_quantity": {
+            "type": "string",
+            "title": "Filled Quantity"
+          },
+          "price": {
+            "type": "string",
+            "title": "Price"
+          },
+          "fee": {
+            "type": "string",
+            "title": "Fee"
+          },
+          "slippage_bps": {
+            "type": "string",
+            "title": "Slippage Bps"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "agent_id",
+          "symbol",
+          "side",
+          "mode",
+          "state",
+          "quantity",
+          "filled_quantity",
+          "price",
+          "fee",
+          "slippage_bps",
+          "created_at",
+          "submitted_at"
+        ],
+        "title": "OrderDetail"
+      },
       "OrderInput": {
         "properties": {
           "agent_id": {
@@ -3199,6 +3469,27 @@
           "window_met"
         ],
         "title": "PaperGateView"
+      },
+      "PaperOperationView": {
+        "properties": {
+          "reconciliation": {
+            "$ref": "#/components/schemas/ReconciliationView"
+          },
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyDriftView"
+            },
+            "type": "array",
+            "title": "Strategies"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "reconciliation",
+          "strategies"
+        ],
+        "title": "PaperOperationView"
       },
       "PortfolioView": {
         "properties": {
@@ -3434,6 +3725,46 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ProposeInput"
+      },
+      "ReconciliationView": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "diverged",
+              "pending"
+            ],
+            "title": "Status"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "status",
+          "reasons",
+          "checked_at"
+        ],
+        "title": "ReconciliationView"
       },
       "RecoverInput": {
         "properties": {
@@ -3811,6 +4142,99 @@
           "password"
         ],
         "title": "StepUp"
+      },
+      "StrategyDriftView": {
+        "properties": {
+          "strategy_id": {
+            "type": "string",
+            "title": "Strategy Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "agents": {
+            "type": "integer",
+            "title": "Agents"
+          },
+          "closed_trades": {
+            "type": "integer",
+            "title": "Closed Trades"
+          },
+          "min_trades": {
+            "type": "integer",
+            "title": "Min Trades"
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "realized": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Realized"
+          },
+          "drifted": {
+            "type": "boolean",
+            "title": "Drifted"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "strategy_id",
+          "name",
+          "status",
+          "agents",
+          "closed_trades",
+          "min_trades",
+          "baseline",
+          "low",
+          "high",
+          "realized",
+          "drifted"
+        ],
+        "title": "StrategyDriftView",
+        "description": "Returns are fractions of the entry notional per closed trade (0.01 = 1%)."
       },
       "SuitabilityView": {
         "properties": {

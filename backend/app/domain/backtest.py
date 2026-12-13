@@ -42,6 +42,9 @@ def run(
     held = 0
     entry_px = Decimal(0)
     pnls: list[Decimal] = []
+    returns: list[Decimal] = []
+    trip_notional = Decimal(0)
+    trip_pnl = Decimal(0)
     equity: list[Decimal] = []
     lengths: list[int] = []
     had_exit = False
@@ -92,6 +95,7 @@ def run(
                 cash -= cost
                 entry_px = fill
                 held = 0
+                trip_notional, trip_pnl = notion, Decimal(0)
             elif side == "BUY" and kind == "future" and quantity < 0:
                 had_exit = True
                 fill = price + slip
@@ -100,6 +104,7 @@ def run(
                 basis = cost * covered / abs(quantity)
                 pnl = basis - fill * covered - fee
                 pnls.append(pnl)
+                trip_pnl += pnl
                 cash += basis
                 cash -= fill * covered + fee
                 quantity += covered
@@ -107,6 +112,8 @@ def run(
                 if quantity == 0:
                     cost = Decimal(0)
                     held = 0
+                    returns.append(trip_pnl / trip_notional if trip_notional else Decimal(0))
+                    trip_notional, trip_pnl = Decimal(0), Decimal(0)
             elif side == "SELL" and quantity > 0 and kind == "future":
                 had_exit = True
                 fill = price - slip
@@ -115,12 +122,15 @@ def run(
                 released = cost * sold / quantity
                 pnl = (fill - entry_px) * sold - fee
                 pnls.append(pnl)
+                trip_pnl += pnl
                 cash += released + pnl
                 quantity -= sold
                 cost -= released
                 if quantity == 0:
                     cost = Decimal(0)
                     held = 0
+                    returns.append(trip_pnl / trip_notional if trip_notional else Decimal(0))
+                    trip_notional, trip_pnl = Decimal(0), Decimal(0)
             elif side == "SELL" and quantity > 0:
                 had_exit = True
                 fill = price - slip
@@ -129,12 +139,15 @@ def run(
                 proceeds = fill * sold - fee
                 basis = cost * sold / quantity
                 pnls.append(proceeds - basis)
+                trip_pnl += proceeds - basis
                 cash += proceeds
                 quantity -= sold
                 cost -= basis
                 if quantity == 0:
                     cost = Decimal(0)
                     held = 0
+                    returns.append(trip_pnl / trip_notional if trip_notional else Decimal(0))
+                    trip_notional, trip_pnl = Decimal(0), Decimal(0)
             elif kind == "future" and side == "SELL" and quantity <= 0:
                 fill = price - slip
                 fee = fill * requested * fee_bps / Decimal(10000)
@@ -144,9 +157,11 @@ def run(
                 entry_px = fill
                 cash -= debit
                 held = 0
+                trip_notional += fill * requested
         equity.append(cash + quantity * price)
     return {
         "pnls": pnls,
+        "returns": returns,
         "drawdown": max_drawdown(equity),
         "equity": equity[-1] if equity else cash,
         "open_quantity": quantity,

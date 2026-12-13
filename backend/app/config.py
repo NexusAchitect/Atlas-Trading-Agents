@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     exchange_id: str = "binance"
+    order_ttl_seconds: int = Field(default=300, ge=1)
+    paper_poll_seconds: int = Field(default=5, ge=0)
+    reconcile_interval_seconds: int = Field(default=60, ge=0)
 
     @model_validator(mode="after")
     def validate_runtime(self):

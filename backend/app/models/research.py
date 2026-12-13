@@ -32,6 +32,7 @@ class Experiment(Base):
     status: Mapped[str] = mapped_column(String(20))
     origin: Mapped[str] = mapped_column(String(16), default="human")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    strategy_id: Mapped[str | None] = mapped_column(ForeignKey("strategy_versions.id"), index=True)
 
 
 class Lesson(Base):

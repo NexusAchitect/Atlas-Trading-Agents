@@ -13,7 +13,7 @@ from app.adapters.brokers import (
     SimulatorBroker,
 )
 from app.db import get_db
-from app.models import BrokerCredential, User
+from app.models import Account, BrokerCredential, User
 from app.schemas import CredentialInput
 from app.schemas.views import CredentialView, View
 from app.services.audit import audit
@@ -51,6 +51,12 @@ def save_credentials(
     current.key_cipher = box.encrypt(body.api_key.encode()).decode()
     current.secret_cipher = box.encrypt(body.api_secret.encode()).decode()
     current.withdraw_enabled = False
+    if body.mode == "PAPER":
+        account = db.scalar(
+            select(Account).where(Account.tenant_id == user.tenant_id).with_for_update()
+        )
+        if account is not None:
+            account.paper_synced_at = None
     audit(
         db, user.tenant_id, user.id, "broker.credential", {"venue": body.venue, "mode": body.mode}
     )

@@ -16,10 +16,16 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.domain.client_id import client_order_id
 from app.models.base import Base, now, uid
 
 MODES = "('SIMULATION','PAPER','LIVE')"
 ORDER_STATES = "('QUEUED','SUBMITTED','PARTIAL','FILLED','REJECTED','CANCELLED','EXPIRED')"
+
+
+def _client_order_id(context) -> str:
+    row = context.get_current_parameters()
+    return client_order_id(row["tenant_id"], row["idempotency_key"])
 
 
 class Profile(Base):
@@ -61,6 +67,12 @@ class Account(Base):
     live_cash: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal(0))
     pnl_day: Mapped[str | None] = mapped_column(String(10))
     max_symbol_exposure: Mapped[Decimal | None] = mapped_column(Numeric(24, 8))
+    paper_currency: Mapped[str | None] = mapped_column(String(8))
+    paper_baseline: Mapped[dict | None] = mapped_column(JSON)
+    paper_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    paper_reconcile_status: Mapped[str | None] = mapped_column(String(12))
+    paper_reconcile_reasons: Mapped[list | None] = mapped_column(JSON)
+    paper_reconciled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class StrategyVersion(Base):
@@ -115,6 +127,7 @@ class Order(Base):
     __tablename__ = "orders"
     __table_args__ = (
         UniqueConstraint("tenant_id", "idempotency_key"),
+        UniqueConstraint("tenant_id", "client_order_id"),
         ForeignKeyConstraint(
             ["tenant_id", "agent_id"], ["trading_agents.tenant_id", "trading_agents.id"]
         ),
@@ -143,6 +156,9 @@ class Order(Base):
     fee: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal(0))
     filled_quantity: Mapped[Decimal] = mapped_column(Numeric(24, 8), default=Decimal(0))
     slippage_bps: Mapped[Decimal] = mapped_column(Numeric(12, 4), default=Decimal(0))
+    client_order_id: Mapped[str] = mapped_column(String(36), default=_client_order_id)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    broker_fees: Mapped[dict | None] = mapped_column(JSON)
 
 
 class Execution(Base):
