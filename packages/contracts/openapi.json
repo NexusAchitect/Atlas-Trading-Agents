@@ -1136,6 +1136,47 @@
         }
       }
     },
+    "/api/research/propose": {
+      "post": {
+        "tags": [
+          "Research"
+        ],
+        "summary": "Propose Research",
+        "operationId": "propose_research_api_research_propose_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/research/experiments": {
       "get": {
         "tags": [
@@ -2442,6 +2483,17 @@
             ],
             "title": "Hypothesis"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
           "code_hash": {
             "anyOf": [
               {
@@ -3370,6 +3422,18 @@
           "result"
         ],
         "title": "ProfileView"
+      },
+      "ProposeInput": {
+        "properties": {
+          "context": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProposeInput"
       },
       "RecoverInput": {
         "properties": {

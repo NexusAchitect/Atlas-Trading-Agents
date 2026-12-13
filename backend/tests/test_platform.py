@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -33,7 +34,9 @@ from app.models import (
     User,
     now,
 )
+from app.services.auditor import audit
 from app.services.backup import drill
+from app.services.generator import propose
 from app.services.ingest import ingest
 from app.services.lifecycle import drift_band, drifted, live_blockers
 from app.services.llm import SpendCap, charge
@@ -42,7 +45,7 @@ from app.services.memory import relevant, violated_locks
 from app.services.reconcile import compare, reconcile
 from app.services.research import cycle
 from app.services.review import slippage_bps
-from app.services.roles import audit_code, propose
+from app.services.roles import AUDITOR, GENERATOR
 from app.services.sandbox import run_source
 from app.services.signals import notional_cap
 from app.services.trading import apply_fill, process_order
@@ -236,14 +239,24 @@ def test_spend_cap_and_roles(client):
         with SessionLocal.begin() as db:
             tenant = db.scalar(select(User.tenant_id).where(User.email == "llm@example.com"))
             calls = []
+            code = "def on_bar(bars, position):\n    return [{'side': 'SELL', 'quantity': '1'}]\n"
+            proposal = {
+                "hypothesis": "Selling after every completed bar loses to costs",
+                "code": code,
+                "stop_pct": None,
+                "target_pct": None,
+                "max_hold_bars": None,
+            }
 
             def transport(system, user):
                 calls.append(system)
-                return "ok"
+                if system == GENERATOR:
+                    return json.dumps(proposal)
+                return '{"verdict": "approve", "defects": []}'
 
-            assert propose(db, tenant, {"symbol": "BTC/USDT"}, transport) == "ok"
-            assert audit_code(db, tenant, "def on_bar", transport) == "ok"
-            assert len(calls) == 2
+            assert propose(db, tenant, {"symbol": "BTC/USDT"}, transport).code == code
+            assert audit(db, tenant, code, transport).verdict == "approve"
+            assert calls == [GENERATOR, AUDITOR]
             with pytest.raises(SpendCap):
                 charge(db, tenant)
     finally:

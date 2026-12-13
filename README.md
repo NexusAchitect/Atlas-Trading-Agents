@@ -6,7 +6,7 @@ FastAPI + PostgreSQL + Next.js/React/TypeScript/Tailwind, com TanStack Query e R
 
 ## Instalação
 
-Requisitos: Python 3.12+, [uv](https://docs.astral.sh/uv/getting-started/installation/), Node 24/npm e Docker Compose. Extraia o ZIP e abra um terminal na pasta `atlas-trading`.
+Requisitos: Python 3.12+, [uv](https://docs.astral.sh/uv/getting-started/installation/), Node 24/npm e Docker Compose. Os testes do backend e a pesquisa com código gerado também precisam do pacote `bubblewrap` (veja "Pesquisa autônoma"). Extraia o ZIP e abra um terminal na pasta `atlas-trading`.
 
 ```bash
 uv sync --project backend --frozen
@@ -51,6 +51,28 @@ uv run --project backend python scripts/show-mail.py
 
 SMTP não está conectado. Não há endpoint público para ler esses arquivos. Tokens expiram em 30 minutos e só funcionam uma vez. Ao confirmar MFA, as sessões são revogadas; aguarde o próximo código TOTP para entrar novamente. `POST /api/auth/mfa/recover` desliga o MFA com um código de recuperação ainda não usado.
 
+### Pesquisa autônoma (opcional)
+
+Variáveis em `backend/.env`, todas com a pesquisa desligada por padrão:
+
+| Variável | Padrão | Efeito |
+|---|---|---|
+| `RESEARCH_WORKER` | `false` | Liga o produtor e o consumidor de experimentos no worker. |
+| `LLM_API_KEY` | vazio | Sem chave não há gerador nem auditor; `POST /api/research/propose` devolve 409. |
+| `LLM_BASE_URL`, `LLM_MODEL` | `https://api.openai.com/v1`, `gpt-4o-mini` | Provedor compatível com `/chat/completions`. |
+| `LLM_DAILY_USD` | `2` | Teto diário de gasto por tenant. Atingido o teto, nenhuma chamada sai. |
+| `RESEARCH_INTERVAL_MINUTES` | `60` | Intervalo mínimo entre propostas do gerador para o mesmo tenant. |
+
+O worker só pede proposta para instrumento com pelo menos 647 candles completos em um timeframe, que é o mínimo para a política de aprovação (100 operações na última janela) poder passar.
+
+Código de estratégia que não é o embutido só roda dentro do [bubblewrap](https://github.com/containers/bubblewrap). Instale o pacote `bubblewrap` no host (`sudo apt install bubblewrap`) e confira:
+
+```bash
+bwrap --unshare-all --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 /usr/bin/true && echo ok
+```
+
+Se o comando falhar, a pesquisa com código gerado falha fechado (`isolation unavailable`) e a simulação continua igual. No Docker Compose o isolamento não fica disponível com as opções padrão; use a aplicação no host para a pesquisa autônoma. Detalhes em [Riscos](docs/RISKS.md).
+
 ## Docker completo
 
 ```bash
@@ -92,10 +114,10 @@ E2E: mantenha API, web e worker ativos. Use `npx playwright install chromium` na
 ## Escopo
 
 - SIMULAÇÃO: ledger local, `SYNTH-ETF` a 100 sem taxa, kill switch, risco e auditoria. O worker só preenche ordens SIMULATION.
-- PESQUISA: ciclo com backtest (walk-forward, regime, Monte Carlo, perturbação e penalidade por tentativas). O LLM só entra se houver transporte ou `LLM_API_KEY`. Um experimento aprovado grava uma versão nova da estratégia; a versão anterior não é alterada.
+- PESQUISA: ciclo com backtest (walk-forward, regime, Monte Carlo, perturbação e penalidade por tentativas). O LLM só entra se houver transporte ou `LLM_API_KEY`: o gerador propõe hipótese e código em JSON validado e o auditor devolve um veredito estruturado. Com `RESEARCH_WORKER=true` o worker propõe, audita, testa e publica sozinho. Um experimento aprovado grava uma versão nova da estratégia, sempre `simulation_only`; a versão anterior não é alterada.
 - PAPER: despacho por `BrokerAdapter`, com caixa separado do caixa de simulação. Os testes usam um adapter falso. O código não chama a rede da Binance.
 - LIVE: a flag `live_trading_enabled` continua falsa. Promoção automática para no máximo `candidate`. LIVE exige aprovação humana, 30 dias e 30 fills paper daquela estratégia, e slippage dentro da tolerância. Alpaca e IBKR montam o pedido e não enviam sem cliente real. MetaTrader 5 só roda no Windows.
-- SANDBOX: limite de CPU e de memória no processo filho, mais um stub de socket. Isso não isola a rede do host.
+- SANDBOX: código de estratégia não embutido roda dentro do `bwrap`, sem rede e sem acesso ao home ou ao repositório, com limite de CPU e de memória. Sem `bwrap` utilizável ele falha fechado. Não é barreira contra exploit de kernel; veja [Riscos](docs/RISKS.md).
 - PENDENTE: RLS/RBAC, consentimentos, conformidade, mobile, billing, produção e a divisão da interface. O Playwright desta jornada não foi executado nesta rodada.
 
 `ENVIRONMENT` de produção continua rejeitado. Não existe um botão que converta a simulação em conta real.

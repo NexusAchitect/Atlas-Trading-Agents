@@ -1,5 +1,5 @@
 import random
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 
 from app.domain.approval import Policy, judge, max_drawdown, monte_carlo
 from app.domain.portfolio import initial_margin
@@ -162,6 +162,12 @@ def stable_under_shuffle(strategy, bars: list[dict], cut: int) -> bool:
     mixed = list(bars[:cut]) + future
     again = [strategy(mixed[: index + 1], {"quantity": "0"}) for index in range(cut)]
     return base == again
+
+
+def required_bars(policy: Policy) -> int:
+    """Fewest bars whose last walk-forward window can hold min_trades round trips."""
+    window = Decimal(2 * policy.min_trades - 6)
+    return max(12, int((window / Decimal("0.3")).to_integral_value(ROUND_CEILING)))
 
 
 def walk_forward(

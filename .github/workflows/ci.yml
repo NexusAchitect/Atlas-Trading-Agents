@@ -24,6 +24,12 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with: {version: '0.9.9'}
       - run: uv sync --frozen
+      - name: Strategy sandbox needs bubblewrap and unprivileged user namespaces
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --unshare-all --die-with-parent /usr/bin/true
       - run: uv run ruff check app tests migrations
       - run: uv run ruff format --check app tests migrations
       - run: uv run mypy app

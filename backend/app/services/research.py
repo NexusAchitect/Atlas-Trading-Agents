@@ -10,8 +10,9 @@ from app.domain.approval import DEFAULT_POLICY, Policy
 from app.domain.backtest import walk_forward
 from app.domain.strategy import on_bar
 from app.models import Experiment, StrategySource, StrategyVersion, uid
+from app.services.auditor import audit
 from app.services.memory import add_lesson, fingerprint, relevant, violated_locks
-from app.services.roles import audit_code, propose
+from app.services.sandbox import available
 
 
 def _stops(context: dict) -> dict:
@@ -26,11 +27,6 @@ def _stops(context: dict) -> dict:
         if context.get("margin_rate") not in (None, ""):
             parsed["margin_rate"] = Decimal(str(context["margin_rate"]))
     return parsed
-
-
-def _negative(verdict: str) -> bool:
-    text = verdict.casefold()
-    return any(word in text for word in ("reject", "fail", "defect"))
 
 
 def _attempts(db: Session, tenant: str, digest: str) -> int:
@@ -67,6 +63,7 @@ def _store(
     context: dict,
     result: dict,
     status: str,
+    origin: str,
 ) -> Experiment:
     stored_fp = (
         digest
@@ -83,6 +80,7 @@ def _store(
         params=context,
         result=result,
         status=status,
+        origin=origin,
     )
     db.add(experiment)
     return experiment
@@ -116,6 +114,7 @@ def cycle(
     change_note: str = "",
     policy: Policy = DEFAULT_POLICY,
     transport=None,
+    origin: str = "human",
 ) -> Experiment:
     context = context or {}
     digest = fingerprint(hypothesis)
@@ -127,61 +126,58 @@ def cycle(
     if stored is not None and stored.status == "queued":
         db.delete(stored)
         db.flush()
+
+    def rejected(result: dict) -> Experiment:
+        return _store(
+            db, tenant, hypothesis, digest, change_note, code, context, result, "rejected", origin
+        )
+
+    def lesson(summary_text: str, cause: str) -> None:
+        add_lesson(db, tenant, "guidance", context, summary_text, cause, digest, "backtest", digest)
+
     lessons = relevant(db, tenant, context, hypothesis)
     locks = violated_locks(code, lessons)
     prior = next((item for item in lessons if item.evidence_id == digest), None)
     if prior and not change_note.strip():
         locks.append("REPEATED_HYPOTHESIS")
     if locks:
-        add_lesson(
-            db,
-            tenant,
-            "guidance",
-            context,
-            "Hipótese recusada antes do backtest",
-            ", ".join(locks),
-            digest,
-            "backtest",
-            digest,
-        )
-        return _store(
-            db,
-            tenant,
-            hypothesis,
-            digest,
-            change_note,
-            code,
-            context,
-            {"reasons": locks},
-            "rejected",
-        )
-    if transport is not None or settings().llm_api_key:
-        propose(db, tenant, context, transport)
-        verdict = audit_code(db, tenant, code, transport)
-        if _negative(verdict):
-            return _store(
-                db,
-                tenant,
-                hypothesis,
-                digest,
-                change_note,
-                code,
-                context,
-                {"reasons": ["AUDIT"], "auditor": verdict},
-                "rejected",
-            )
+        lesson("Hipótese recusada antes do backtest", ", ".join(locks))
+        return rejected({"reasons": locks})
     builtin = code.strip() == inspect.getsource(on_bar).strip()
-    report = walk_forward(
-        bars,
-        policy,
-        on_bar if builtin else None,
-        source=None if builtin else code,
-        **_stops(context),
-    )
+    if not builtin and not available():
+        return rejected({"reasons": ["ISOLATION_UNAVAILABLE"]})
+    audited: dict = {}
+    if transport is not None or settings().llm_api_key:
+        verdict = audit(db, tenant, code, transport)
+        if verdict is None:
+            return rejected({"reasons": ["AUDIT_INVALID"]})
+        audited = {"auditor": verdict.model_dump()}
+        if verdict.verdict == "reject":
+            lesson("Auditoria reprovou o código", "; ".join(verdict.defects)[:500] or "AUDIT")
+            return rejected({"reasons": ["AUDIT"], **audited})
+    stops = _stops(context)
+    try:
+        report = walk_forward(
+            bars,
+            policy,
+            on_bar if builtin else None,
+            source=None if builtin else code,
+            **stops,
+        )
+    except (RuntimeError, ValueError) as error:
+        if builtin:
+            raise
+        detail = str(error)[:300]
+        if detail == "isolation unavailable":
+            return rejected({"reasons": ["ISOLATION_UNAVAILABLE"], **audited})
+        lesson("Código falhou no sandbox", detail)
+        return rejected({"reasons": ["SANDBOX_ERROR"], "detail": detail, **audited})
     attempts = _attempts(db, tenant, digest)
-    result = _result(report, attempts)
+    result = {**_result(report, attempts), **audited}
     status = "robust" if result["passed"] else "rejected"
-    experiment = _store(db, tenant, hypothesis, digest, change_note, code, context, result, status)
+    experiment = _store(
+        db, tenant, hypothesis, digest, change_note, code, context, result, status, origin
+    )
     db.flush()
     if result["passed"]:
         published = dict(result)

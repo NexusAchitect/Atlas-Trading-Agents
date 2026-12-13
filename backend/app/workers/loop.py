@@ -108,10 +108,13 @@ def maintain() -> int:
         with SessionLocal.begin() as db:
             sync_known(db, CcxtMarket(cfg.exchange_id))
     if cfg.research_worker:
-        from app.workers.research import run_queued
+        from app.workers.research import produce, run_queued
 
         with SessionLocal.begin() as db:
-            run_queued(db)
+            ran = run_queued(db)
+        if not ran:
+            with SessionLocal.begin() as db:
+                produce(db)
     paper = 0
     with SessionLocal.begin() as db:
         paper = dispatch_paper(db)

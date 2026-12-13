@@ -19,6 +19,7 @@ from app.schemas.platform import (
     ModeInput,
     ResearchInput,
 )
+from app.schemas.research import AuditVerdict, Proposal, ProposeInput
 from app.schemas.trading import (
     AgentInput,
     AgentUpdate,
@@ -35,6 +36,7 @@ __all__ = [
     "AgentUpdate",
     "AllocationInput",
     "ApprovalInput",
+    "AuditVerdict",
     "CandleBatch",
     "CredentialInput",
     "Forgot",
@@ -47,6 +49,8 @@ __all__ = [
     "OTPInput",
     "OrderInput",
     "ProfileInput",
+    "Proposal",
+    "ProposeInput",
     "RecoverInput",
     "Register",
     "ResearchInput",

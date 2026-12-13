@@ -30,6 +30,7 @@ class Experiment(Base):
     params: Mapped[dict] = mapped_column(JSON)
     result: Mapped[dict] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(20))
+    origin: Mapped[str] = mapped_column(String(16), default="human")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 

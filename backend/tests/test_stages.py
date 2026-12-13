@@ -40,6 +40,7 @@ from app.services.backup import drill, run_drill
 from app.services.lifecycle import live_blockers, promote_candidate, step_advances
 from app.services.llm import SpendCap, complete
 from app.services.research import cycle
+from app.services.roles import AUDITOR
 from app.services.sandbox import run_series, run_source
 from app.worker import autonomous, maintain, tick
 from app.workers.ingest import sync_symbol
@@ -397,18 +398,19 @@ def test_cycle_auditor_spend_publish_and_attempts(client, monkeypatch):
     )
 
     def transport(system, user):
-        if system.startswith("Audit"):
-            return ("REJECT defect", {"usd": "0.4"})
-        return ("proposal", {"usd": "0.4"})
+        assert system == AUDITOR, "cycle must only call the auditor"
+        return ('{"verdict": "reject", "defects": ["future leakage"]}', {"usd": "0.8"})
 
     with SessionLocal.begin() as db:
         tenant = db.scalar(select(User)).tenant_id
         rejected = cycle(db, tenant, "audited hypothesis", CODE, _bars([1, 2]), transport=transport)
         assert rejected.status == "rejected"
         assert rejected.result["reasons"] == ["AUDIT"]
+        assert rejected.result["auditor"] == {"verdict": "reject", "defects": ["future leakage"]}
         assert "equity" not in rejected.result
         spend = db.scalar(select(LlmSpend))
         assert spend.usd == Decimal("0.8")
+        assert spend.calls == 1
     monkeypatch.setattr(settings(), "llm_daily_usd", Decimal("0.80"))
     with SessionLocal.begin() as db:
         tenant = db.scalar(select(User)).tenant_id

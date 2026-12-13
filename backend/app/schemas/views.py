@@ -111,6 +111,7 @@ class ExperimentView(View):
     status: str | None = None
     result: dict | None = None
     hypothesis: str | None = None
+    origin: str | None = None
     code_hash: str | None = None
     created_at: datetime | None = None
 
