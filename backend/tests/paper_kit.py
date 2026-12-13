@@ -132,11 +132,18 @@ def paper_agent(
     return agent
 
 
-def place(client, agent: dict, key: str, quantity: str = "1", side: str = "BUY") -> Order:
-    placed = client.post(
-        "/api/orders",
-        json={"agent_id": agent["id"], "quantity": quantity, "side": side, "idempotency_key": key},
-    )
+def set_ticker(exchange: FakeBinance, price: str | None, symbol: str = SYMBOL) -> None:
+    """Last price the emulated testnet reports. A market paper order leaves at this price."""
+    exchange.quotes[symbol.split(":")[0].replace("/", "")] = price
+
+
+def place(
+    client, agent: dict, key: str, quantity: str = "1", side: str = "BUY", price: str | None = None
+) -> Order:
+    body = {"agent_id": agent["id"], "quantity": quantity, "side": side, "idempotency_key": key}
+    if price is not None:
+        body["price"] = price
+    placed = client.post("/api/orders", json=body)
     assert placed.status_code == 200, placed.text
     assert placed.json().get("state") == "QUEUED", placed.text
     return order(key)
@@ -171,6 +178,7 @@ def round_trip(
     """Buy one unit at `entry` and sell it at `leave`, both filled in full at the broker."""
     for side, price in (("BUY", entry), ("SELL", leave)):
         mark(client, price)
+        set_ticker(exchange, price, agent.get("symbol", SYMBOL))
         placed = place(client, agent, f"{key}-{side.lower()}", side=side)
         assert maintain() == 1
         exchange.fill(placed.client_order_id, "1")

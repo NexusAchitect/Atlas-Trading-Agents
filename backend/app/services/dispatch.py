@@ -3,7 +3,13 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters.brokers import BrokerAdapter, BrokerOrder, BrokerRejected, DuplicateOrder
+from app.adapters.brokers import (
+    BrokerAdapter,
+    BrokerOrder,
+    BrokerRejected,
+    BrokerUnavailable,
+    DuplicateOrder,
+)
 from app.adapters.brokers import OrderRequest as BrokerRequest
 from app.config import settings
 from app.models import Account, Agent, Order, now
@@ -48,6 +54,41 @@ def _adopt(db: Session, account: Account, agent: Agent, order: Order, remote: Br
     return True
 
 
+def _take_testnet_price(db: Session, order: Order, broker: BrokerAdapter) -> bool:
+    """Point a market paper order at the testnet ticker before risk and send.
+
+    False leaves it queued. An owner limit is kept. No ticker — the broker is down, or the
+    price is missing — clears the send attempt and waits for the next pass, the same way an
+    unanchored book does. Nothing goes out at the candle price."""
+    if order.priced_by != "market":
+        return True
+    reader = getattr(broker, "last_price", None)
+    if reader is None:
+        order.submitted_at = None
+        return False
+    try:
+        fresh = reader(order.symbol)
+    except BrokerUnavailable:
+        order.submitted_at = None
+        return False
+    except BrokerRejected as error:
+        reject(db, order, [error.reason], error.detail, error.sent)
+        return False
+    if fresh is None or fresh <= 0:
+        order.submitted_at = None
+        return False
+    previous = order.price
+    order.price = fresh
+    audit(
+        db,
+        order.tenant_id,
+        "worker",
+        "order.repriced",
+        {"order_id": order.id, "previous": str(previous), "price": str(fresh)},
+    )
+    return True
+
+
 def _post(db: Session, account: Account, agent: Agent, order: Order, broker: BrokerAdapter) -> bool:
     """The one place an order leaves for a broker."""
     request = BrokerRequest(
@@ -86,8 +127,18 @@ def _submit_paper(db: Session, account: Account, agent: Agent, order: Order, ver
     if not anchored:
         order.submitted_at = None
         return False
+    if not _take_testnet_price(db, order, broker):
+        return order.state != "QUEUED"
     reasons = risk_check(
-        db, account, agent, order.quantity, "DISPATCH", order.id, order.side, order.mode
+        db,
+        account,
+        agent,
+        order.quantity,
+        "DISPATCH",
+        order.id,
+        order.side,
+        order.mode,
+        order.price,
     )
     reasons = reasons or book_guards(db, account, order)
     if reasons:

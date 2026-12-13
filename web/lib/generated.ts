@@ -1385,6 +1385,8 @@ export interface components {
              * Format: date-time
              */
             quoted_at: string;
+            /** Total */
+            total: number;
             /** Candles */
             candles: {
                 [key: string]: unknown;
@@ -1473,6 +1475,8 @@ export interface components {
              * @enum {string}
              */
             side: "BUY" | "SELL";
+            /** Price */
+            price?: number | string | null;
         };
         /** OrderRow */
         OrderRow: {

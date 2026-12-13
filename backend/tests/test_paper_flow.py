@@ -19,6 +19,7 @@ from paper_kit import (
     place,
     publish,
     round_trip,
+    set_ticker,
 )
 from sqlalchemy import func, select, text
 
@@ -360,6 +361,7 @@ def test_exchange_filter_violation_is_rejected(client, monkeypatch):
     assert audits("order.rejected")[-1] == {"order_id": naked.id, "reasons": ["NO_POSITION"]}
 
     mark(client, "100.005")
+    set_ticker(exchange, "100.005")
     off_tick = place(client, agent, "filter-tick-1")
     assert maintain() == 1
     assert order("filter-tick-1").state == "REJECTED"
@@ -368,6 +370,7 @@ def test_exchange_filter_violation_is_rejected(client, monkeypatch):
     assert audits("order.rejected")[-1]["order_id"] == off_tick.id
 
     mark(client, "100")
+    set_ticker(exchange, "100")
     refused = place(client, agent, "filter-exchange-1")
     exchange.refuse("POST", "/order", -1013, "Filter failure: NOTIONAL")
     assert maintain() == 1
@@ -609,7 +612,9 @@ def test_kill_switch_withdraws_working_paper_orders(client, monkeypatch):
     assert unsent.client_order_id not in exchange.book
     book = account()
     assert book.cash == Decimal("100000")
-    assert book.paper_cash == Decimal("9900")
+    # The testnet charged nothing, so the book adds the instrument taker (0.1% of 100).
+    assert book.paper_cash == Decimal("9899.9")
+    assert order("kill-paper-held").fee == Decimal("0.1")
     assert book.paper_reconcile_status == "ok"
     with SessionLocal() as db:
         assert db.scalars(select(Position.quantity)).one() == Decimal("1")
@@ -777,13 +782,15 @@ def test_drift_waits_for_closed_trades_and_demotes_only_its_strategy(client, mon
     )
 
     mark(client, "98")
+    set_ticker(exchange, "98")
     closing = place(client, agent, "drift-open-sell", side="SELL")
     assert maintain() == 1
     exchange.fill(closing.client_order_id, "1")
     maintain()
     with SessionLocal() as db:
         one = measure(db, tenant, "paper-strat")
-    assert (one.closed_trades, one.realized, one.drifted) == (1, Decimal("-0.02"), False)
+    # Buy 100 and sell 98, plus the taker on each leg (0.1 and 0.098): return -0.02198.
+    assert (one.closed_trades, one.realized, one.drifted) == (1, Decimal("-0.02198"), False)
     assert _status("paper-strat") == "robust"
     assert agent_row(agent).state == "MONITORING"
 
@@ -796,14 +803,16 @@ def test_drift_waits_for_closed_trades_and_demotes_only_its_strategy(client, mon
         if item["strategy_id"] == "paper-strat"
     )
     assert (row["closed_trades"], row["min_trades"], row["drifted"]) == (9, 10, False)
-    assert Decimal(row["realized"]) == Decimal("-0.02")
+    assert Decimal(row["realized"]) == Decimal("-0.02198")
 
     mark(client, "100")
+    set_ticker(exchange, "100")
     last_buy = place(client, agent, "drift-last-buy")
     assert maintain() == 1
     exchange.fill(last_buy.client_order_id, "1")
     maintain()
     mark(client, "98")
+    set_ticker(exchange, "98")
     last_sell = place(client, agent, "drift-last-sell", side="SELL")
     resting = place(client, agent, "drift-resting-buy")
     assert maintain() == 2
@@ -868,7 +877,8 @@ def test_strategy_without_baseline_is_never_demoted(client, monkeypatch):
         None,
         False,
     )
-    assert Decimal(row["realized"]) == Decimal("-0.1")
+    # 100 to 90, plus taker 0.1 and 0.09.
+    assert Decimal(row["realized"]) == Decimal("-0.1019")
 
 
 def test_live_lesson_is_written_once_and_reaches_the_generator(client, monkeypatch):
@@ -905,6 +915,7 @@ def test_live_lesson_is_written_once_and_reaches_the_generator(client, monkeypat
     assert line not in other_symbol
 
     mark(client, "100")
+    set_ticker(exchange, "100")
     buy = place(client, agent, "lesson-slip-buy")
     assert maintain() == 1
     exchange.fill(buy.client_order_id, "1", price="100.3")
@@ -1069,7 +1080,8 @@ def test_operation_route_reports_reconciliation_and_strategies(client, monkeypat
     assert after["reconciliation"]["reasons"] == []
     assert after["reconciliation"]["checked_at"] is not None
     assert after["strategies"][0]["closed_trades"] == 1
-    assert after["strategies"][0]["realized"] == "0.02000000"
+    # 100 to 102, minus taker 0.1 and 0.102, over the entry of 100.
+    assert after["strategies"][0]["realized"] == "0.01798000"
     assert after["strategies"][0]["drifted"] is False
 
 

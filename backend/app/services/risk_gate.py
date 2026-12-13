@@ -74,8 +74,9 @@ def risk_check(
     order_price: Decimal | None = None,
 ) -> list[str]:
     """Risk decision for one order of `mode` (the agent's own when not given). A LIVE order is
-    measured against the real book alone and then against every live lock; `order_price` is
-    the price the order carries, when it already exists."""
+    measured against the real book alone and then against every live lock. `order_price` is
+    the price the order will carry: notional, the price band and the step cap use it. Without
+    it, those checks use the latest close."""
     mode = mode or agent.mode
     live = mode == "LIVE"
     open_orders = list(
@@ -164,10 +165,11 @@ def risk_check(
         position_side = "BUY" if held.quantity > 0 else "SELL"
         entry = abs(held.cost / held.quantity)
         liquidation = liquidation_price(entry, kind, position_side, margin_rate)
+    carried = order_price if order_price is not None else price
     reasons = evaluate(
         RiskContext(
             quantity=quantity,
-            price=price,
+            price=carried,
             cash=wallet(account, mode),
             reserved=reserved,
             exposure=exposure,
@@ -201,8 +203,7 @@ def risk_check(
         )
     )
     if live:
-        sent_price = order_price if order_price is not None else price
-        locks = live_reasons(db, account, agent, side, quantity, sent_price, excluding)
+        locks = live_reasons(db, account, agent, side, quantity, carried, excluding)
         reasons += [item for item in locks if item not in reasons]
     db.add(
         RiskDecision(

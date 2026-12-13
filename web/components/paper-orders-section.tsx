@@ -17,6 +17,7 @@ export function PaperOrdersSection({
   outcome,
   note,
   onCancel,
+  simulated = true,
   title = "Ordens em paper",
   headingId = "paper-orders-title",
   empty = "Nenhuma ordem em paper.",
@@ -31,6 +32,7 @@ export function PaperOrdersSection({
   outcome: CancelOutcome | null;
   note: string;
   onCancel: (order: PaperOrder) => void;
+  simulated?: boolean;
   title?: string;
   headingId?: string;
   empty?: string;
@@ -62,6 +64,8 @@ export function PaperOrdersSection({
         <p className="quiet">
           A taxa está na moeda de cotação. Taxa cobrada em outra moeda (BNB, por
           exemplo) não entra nesse valor.
+          {simulated &&
+            " Em paper, quando a testnet não cobra, a taxa é simulada pela taker do instrumento."}
         </p>
       )}
       <PaperOrderTable

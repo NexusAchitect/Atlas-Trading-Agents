@@ -54,7 +54,11 @@ def book(db: Session, account: Account, agent: Agent, order: Order, remote: Brok
         return Decimal(0)
     paid = remote.cost - _booked_cost(db, order)
     price = paid / delta if paid > 0 else remote.price
-    charged = fee_floor(db, order, remote) if remote.unpriced else remote.fee
+    # The testnet often charges nothing. A paper fill then books the instrument taker on the
+    # traded value, once. A reported fee above zero is kept as reported. Live always books
+    # what the broker charged. `broker_fees` stays the broker's own report either way.
+    synthetic = order.mode == "PAPER" and remote.fee == 0 and not remote.unpriced
+    charged = fee_floor(db, order, remote) if remote.unpriced or synthetic else remote.fee
     fee = max(charged - order.fee, Decimal(0))
     payload: dict = {
         "order_id": order.id,
@@ -62,6 +66,8 @@ def book(db: Session, account: Account, agent: Agent, order: Order, remote: Brok
         "price": str(price),
         "fee": str(fee),
     }
+    if synthetic:
+        payload["simulated_fee"] = str(fee)
     if not apply_fill(db, account, order, agent, delta, price, fee):
         audit(db, order.tenant_id, "worker", "order.fill_unbooked", payload)
         notify_mode(order.mode, f"Order {order.id} filled at the broker but could not be booked")

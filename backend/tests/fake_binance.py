@@ -97,6 +97,7 @@ class FakeBinance(ccxt.binance):
         self.requests: list[tuple[str, str, dict]] = []
         self.plans: list[dict] = []
         self.down = False
+        self.quotes: dict[str, str | None] = {}
         self._serial = 0
 
     # ---- test controls -------------------------------------------------
@@ -200,6 +201,30 @@ class FakeBinance(ccxt.binance):
         raise AssertionError("ccxt accepted a Binance error body")
 
     def _answer(self, url, method, headers, path: str, params: dict):
+        if path == "/24hr":
+            symbol = params.get("symbol", "")
+            if symbol not in MARKETS:
+                self._refuse(url, method, headers, -1121, "Invalid symbol.")
+            price = self.quotes[symbol] if symbol in self.quotes else "100"
+            if not price:
+                return {"symbol": symbol}
+            return {
+                "symbol": symbol,
+                "priceChange": "0",
+                "priceChangePercent": "0",
+                "weightedAvgPrice": price,
+                "lastPrice": price,
+                "openPrice": price,
+                "highPrice": price,
+                "lowPrice": price,
+                "volume": "1",
+                "quoteVolume": price,
+                "bidPrice": price,
+                "askPrice": price,
+                "openTime": 1,
+                "closeTime": 2,
+                "count": 1,
+            }
         if path == "/exchangeInfo":
             return {
                 "timezone": "UTC",

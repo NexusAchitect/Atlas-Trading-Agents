@@ -110,6 +110,7 @@ export function OperationDesk() {
           title="Ordens no capital real"
           headingId="live-orders-title"
           empty="Nenhuma ordem no capital real."
+          simulated={false}
         />
       )}
       {signedIn && operation.capital && (

@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from conftest import ANSWERS, agent_ready, signup
-from paper_kit import connect, mark, paper_agent, place, publish, round_trip
+from paper_kit import connect, mark, paper_agent, place, publish, round_trip, set_ticker
 from sqlalchemy import select
 
 from app.adapters.brokers import (
@@ -610,7 +610,9 @@ def test_paper_dispatch_reconcile_and_drift(client, monkeypatch):
         account = db.scalar(select(Account))
         assert order.state == "FILLED"
         assert account.cash == Decimal("100000")
-        assert account.paper_cash == Decimal("9900")
+        # Testnet charged zero, so the book adds the 0.1% taker on the 100 fill.
+        assert account.paper_cash == Decimal("9899.9")
+        assert order.fee == Decimal("0.1")
         assert account.paper_reconcile_status == "ok"
         assert db.get(StrategyVersion, "paper-demo").status == "robust"
         assert db.get(StrategyVersion, "robust-demo").status == "robust"
@@ -618,6 +620,7 @@ def test_paper_dispatch_reconcile_and_drift(client, monkeypatch):
         assert db.get(Agent, agent["id"]).state == "MONITORING"
 
     mark(client, "98")
+    set_ticker(exchange, "98")
     closing = place(client, agent, "paper-order-1-close", side="SELL")
     assert maintain() == 1
     exchange.fill(closing.client_order_id, "1")
@@ -634,7 +637,8 @@ def test_paper_dispatch_reconcile_and_drift(client, monkeypatch):
         assert db.get(StrategyVersion, "robust-demo").status == "robust"
         assert db.get(Agent, agent["id"]).state == "SUSPENDED"
         assert account.cash == Decimal("100000")
-        assert account.paper_cash == Decimal("9980")
+        # Ten round trips of 100 to 98, each paying taker on both legs (2.198).
+        assert account.paper_cash == Decimal("9978.02")
         assert account.paper_reconcile_status == "ok"
         assert [item.origin for item in lessons if item.cause.startswith("drift")] == ["live"]
     alert = json.loads((settings().mail_dir.parent / "alerts" / "latest.json").read_text())

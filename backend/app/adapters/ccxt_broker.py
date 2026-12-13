@@ -288,6 +288,23 @@ class CcxtBroker(BrokerAdapter):
             str(response.get("id") or ""),
         )
 
+    def last_price(self, symbol: str) -> Decimal | None:
+        """Last price on this connection, or None when the ticker has none.
+
+        Paper uses the testnet client. A client pointed somewhere else is refused here, before
+        the price is read, the same way an order of the wrong mode is refused before it is sent."""
+        self._admit(self.environment())
+        exchange = self._exchange()
+        self._call(exchange.load_markets)
+        ticker = self._call(exchange.fetch_ticker, symbol)
+        last = ticker.get("last")
+        if last in (None, ""):
+            last = ticker.get("close")
+        if last in (None, ""):
+            return None
+        price = _number(last)
+        return price if price > 0 else None
+
     def submit(self, order: OrderRequest) -> BrokerOrder:
         if order.kind not in ("limit", "market"):
             raise BrokerRejected("ORDER_KIND", order.kind, sent=False)

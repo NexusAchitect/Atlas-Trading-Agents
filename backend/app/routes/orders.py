@@ -54,6 +54,7 @@ def place_order(
                 "agent_id": body.agent_id,
                 "quantity": str(body.quantity.normalize()),
                 "side": body.side,
+                "price": None if body.price is None else str(body.price.normalize()),
             },
             sort_keys=True,
         ).encode()
@@ -68,15 +69,29 @@ def place_order(
             raise HTTPException(409, "Idempotency key reused for different request")
         return record(existing, "id state mode quantity price correlation_id")
     agent = owned_agent(db, user.tenant_id, body.agent_id)
-    reasons = risk_check(db, account, agent, body.quantity, "SUBMISSION", side=body.side)
+    quoted, _, _ = market_quote(db, agent.symbol)
+    if body.price is not None:
+        price = body.price
+        priced_by = "owner"
+    else:
+        price = SYNTHETIC_PRICE if agent.symbol == "SYNTH-ETF" or quoted <= 0 else quoted
+        priced_by = "market"
+    # A limit the owner named is what the risk measures. Without one, the candle close is,
+    # and a paper order replaces that close with the testnet ticker at send time.
+    reasons = risk_check(
+        db,
+        account,
+        agent,
+        body.quantity,
+        "SUBMISSION",
+        side=body.side,
+        order_price=body.price,
+    )
     if reasons:
         audit(
             db, user.tenant_id, user.id, "risk.denied", {"agent_id": agent.id, "reasons": reasons}
         )
         return {"accepted": False, "reasons": reasons}
-    price, _, _ = market_quote(db, agent.symbol)
-    if agent.symbol == "SYNTH-ETF" or price <= 0:
-        price = SYNTHETIC_PRICE
     order = Order(
         tenant_id=user.tenant_id,
         account_id=account.id,
@@ -88,6 +103,7 @@ def place_order(
         price=price,
         side=body.side,
         mode=agent.mode,
+        priced_by=priced_by,
     )
     db.add(order)
     db.flush()

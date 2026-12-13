@@ -14,7 +14,7 @@ from itertools import count
 import paper_kit
 from conftest import ANSWERS, signup
 from fake_binance import FakeBinance
-from paper_kit import SYMBOL, mark, order, place, publish
+from paper_kit import SYMBOL, mark, order, place, publish, set_ticker
 from sqlalchemy import select
 
 from app.adapters.ccxt_broker import CcxtBroker
@@ -150,6 +150,8 @@ def trade(
 ) -> Order:
     """Place through the API, let the worker send it and fill it in full at the exchange."""
     mark(client, price)
+    # A market paper order leaves at the testnet ticker, not at the candle.
+    set_ticker(exchange, price, agent.get("symbol", SYMBOL))
     placed = place(client, agent, key, quantity, side)
     for _ in range(3):
         maintain()

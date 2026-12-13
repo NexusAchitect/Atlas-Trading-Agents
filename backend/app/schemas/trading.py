@@ -46,6 +46,7 @@ class OrderInput(Contract):
     quantity: Money
     idempotency_key: str = Field(min_length=8, max_length=80)
     side: Literal["BUY", "SELL"] = "BUY"
+    price: Money | None = None
 
 
 class KillInput(Contract):

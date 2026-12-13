@@ -146,6 +146,10 @@ class Order(Base):
         CheckConstraint("side IN ('BUY','SELL')"),
         CheckConstraint(f"state IN {ORDER_STATES}"),
         CheckConstraint("purpose IN ('STRATEGY','FLATTEN','EXIT')"),
+        CheckConstraint(
+            "priced_by IN ('market','owner')",
+            name="orders_priced_by_check",
+        ),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
@@ -168,6 +172,7 @@ class Order(Base):
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     broker_fees: Mapped[dict | None] = mapped_column(JSON)
     purpose: Mapped[str] = mapped_column(String(12), default="STRATEGY")
+    priced_by: Mapped[str] = mapped_column(String(8), default="market")
     reasons: Mapped[list | None] = mapped_column(JSON)
     reason_detail: Mapped[str | None] = mapped_column(String(300))
 

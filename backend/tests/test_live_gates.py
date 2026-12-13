@@ -200,7 +200,9 @@ def test_step_cap_and_step_exposure(client, monkeypatch):
     maintain()
     queue_live(agent, "one-cent-over", quantity="1", price="100.01")
     maintain()
-    assert order("one-cent-over").reasons == ["STEP_CAP"]
+    # The order carries 100.01. Cash, agent capital and the step cap are all 100, so the
+    # notional checks refuse it together with the step cap. The candle close is 100.
+    assert order("one-cent-over").reasons == ["INSUFFICIENT_CASH", "AGENT_CAPITAL", "STEP_CAP"]
     assert desk.posts(desk.live) == []
     trade(client, desk.live, agent, "held-position", "BUY", "100", "0.6")
     resting = place(client, agent, "resting-buy", "0.3")
