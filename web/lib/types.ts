@@ -79,6 +79,16 @@ export type PaperReconciliation = components["schemas"]["ReconciliationView"];
 export type StrategyDrift = components["schemas"]["StrategyDriftView"];
 /** Response of `GET /operation/paper`. */
 export type PaperOperation = components["schemas"]["PaperOperationView"];
+/** Response of `GET /operation/live`. */
+export type LiveOperation = components["schemas"]["LiveOperationView"];
+/** Response of `GET /capital`. */
+export type CapitalView = components["schemas"]["CapitalView"];
+export type StrategyGate = components["schemas"]["StrategyGateView"];
+export type StepProposal = components["schemas"]["StepProposalView"];
+export type StepDecision = components["schemas"]["StepDecisionView"];
+export type LivePosition = components["schemas"]["LivePositionView"];
+/** Response of `POST /risk/flatten`. */
+export type FlattenResult = components["schemas"]["FlattenView"];
 
 /**
  * Hand-written: the contract declares an order `state` as free text. These

@@ -17,6 +17,9 @@ export function PaperOrdersSection({
   outcome,
   note,
   onCancel,
+  title = "Ordens em paper",
+  headingId = "paper-orders-title",
+  empty = "Nenhuma ordem em paper.",
 }: {
   rows: PaperOrder[];
   ready: boolean;
@@ -28,10 +31,13 @@ export function PaperOrdersSection({
   outcome: CancelOutcome | null;
   note: string;
   onCancel: (order: PaperOrder) => void;
+  title?: string;
+  headingId?: string;
+  empty?: string;
 }) {
   return (
-    <section aria-labelledby="paper-orders-title" aria-busy={loading}>
-      <h2 id="paper-orders-title">Ordens em paper</h2>
+    <section aria-labelledby={headingId} aria-busy={loading}>
+      <h2 id={headingId}>{title}</h2>
       {!busy && note && <p role="alert">{note}</p>}
       <div role="status">
         {busy && <p>Cancelando a ordem…</p>}
@@ -51,9 +57,7 @@ export function PaperOrdersSection({
           A lista mostra as {ORDER_LIMIT} ordens mais recentes.
         </p>
       )}
-      {ready && !rows.length && (
-        <p className="quiet">Nenhuma ordem em paper.</p>
-      )}
+      {ready && !rows.length && <p className="quiet">{empty}</p>}
       {rows.length > 0 && (
         <p className="quiet">
           A taxa está na moeda de cotação. Taxa cobrada em outra moeda (BNB, por
@@ -62,7 +66,7 @@ export function PaperOrdersSection({
       )}
       <PaperOrderTable
         rows={rows}
-        labelledBy="paper-orders-title"
+        labelledBy={headingId}
         busy={busy}
         cancellingId={cancellingId}
         onCancel={onCancel}

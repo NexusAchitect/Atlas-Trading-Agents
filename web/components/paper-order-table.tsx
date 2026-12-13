@@ -1,6 +1,7 @@
 "use client";
 
 import { PaperOrder } from "../hooks/use-operation";
+import { codeList, purposeLabel } from "../lib/capital";
 import {
   decimal,
   isOpenOrder,
@@ -33,6 +34,11 @@ function PaperOrderRow({
       <td>{decimal(row.fee)}</td>
       <td>{decimal(row.slippage_bps)}</td>
       <td>{orderStateLabel(row.state)}</td>
+      <td>{purposeLabel(row.purpose)}</td>
+      <td>
+        {codeList(row.reasons)}
+        {row.reason_detail ? ` (${row.reason_detail})` : ""}
+      </td>
       <td>
         {isOpenOrder(row) && (
           <OrderCancel
@@ -66,6 +72,8 @@ export function PaperOrderTable({
             <th scope="col">Taxa</th>
             <th scope="col">Slippage (bps)</th>
             <th scope="col">Estado</th>
+            <th scope="col">Finalidade</th>
+            <th scope="col">Motivo</th>
             <th scope="col">Ação</th>
           </tr>
         </thead>

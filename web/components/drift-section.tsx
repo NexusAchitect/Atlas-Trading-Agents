@@ -7,25 +7,26 @@ export function DriftSection({
   rows,
   ready,
   loading,
+  title = "Desvio por estratégia",
+  headingId = "drift-title",
+  lede = "O desvio compara o retorno médio por trade fechado em paper com o do backtest que publicou a própria estratégia. A comparação só vale depois do mínimo de trades fechados; fora da faixa aceita, só essa estratégia é rebaixada.",
+  empty = "Nenhuma estratégia em paper.",
 }: {
   rows: StrategyDrift[];
   ready: boolean;
   loading: boolean;
+  title?: string;
+  headingId?: string;
+  lede?: string;
+  empty?: string;
 }) {
   return (
-    <section aria-labelledby="drift-title" aria-busy={loading}>
-      <h2 id="drift-title">Desvio por estratégia</h2>
-      <p className="quiet">
-        O desvio compara o retorno médio por trade fechado em paper com o do
-        backtest que publicou a própria estratégia. A comparação só vale depois
-        do mínimo de trades fechados; fora da faixa aceita, só essa estratégia é
-        rebaixada.
-      </p>
+    <section aria-labelledby={headingId} aria-busy={loading}>
+      <h2 id={headingId}>{title}</h2>
+      <p className="quiet">{lede}</p>
       {loading && <p className="quiet">Carregando…</p>}
-      {ready && !rows.length && (
-        <p className="quiet">Nenhuma estratégia em paper.</p>
-      )}
-      <DriftTable rows={rows} labelledBy="drift-title" />
+      {ready && !rows.length && <p className="quiet">{empty}</p>}
+      <DriftTable rows={rows} labelledBy={headingId} />
     </section>
   );
 }

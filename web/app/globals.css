@@ -858,4 +858,15 @@ footer {
   vertical-align: top;
   padding-right: 16px;
 }
+.dusk ol.ladder {
+  margin: 8px 0 0;
+  padding-left: 1.2rem;
+}
+.dusk ol.ladder li.current {
+  color: var(--color-accent-ink);
+  font-weight: 600;
+}
+.dusk button:disabled {
+  opacity: 0.45;
+}
 

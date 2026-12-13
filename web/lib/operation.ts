@@ -42,6 +42,7 @@ const strategyStatusLabels: Record<string, string> = {
   candidate: "Candidata",
   demoted: "Rebaixada",
   live_min: "Capital mínimo",
+  live_scaled: "Capital escalado",
 };
 
 const divergenceLabels: Record<string, string> = {
@@ -261,10 +262,11 @@ export function cancelError(error: unknown): string {
   if (error.status === 409 && detail === "Order is not open") {
     return "A ordem já não estava aberta. A lista foi atualizada.";
   }
-  // One detail for three causes: the broker failed, it did not confirm the
-  // cancellation, or there are no PAPER credentials to reach it with.
+  if (error.status === 409 && detail === "Broker credentials are missing") {
+    return "Não há credencial salva para o modo dessa ordem. Salve a credencial antes de tentar de novo.";
+  }
   if (error.status === 502 && detail === "Broker request failed") {
-    return "A corretora não respondeu ou não confirmou o cancelamento. A ordem continua aberta; tente de novo. A API responde do mesmo jeito quando não há credenciais PAPER salvas: nesse caso, salve as credenciais antes de tentar.";
+    return "A corretora não respondeu ou não confirmou o cancelamento. A ordem continua aberta; tente de novo.";
   }
   if (error.status === 404 && detail === "Order not found") {
     return "Ordem não encontrada. A lista foi atualizada.";
