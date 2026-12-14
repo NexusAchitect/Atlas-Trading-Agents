@@ -1,6 +1,5 @@
 import logging
 import threading
-import time
 from functools import lru_cache
 
 from sqlalchemy import select
@@ -10,8 +9,10 @@ from app.db import SessionLocal
 from app.models import Order
 from app.services.trading import process_order
 from app.workers.execution import run_execution
+from app.workers.shutdown import stop_on_signals
 
 log = logging.getLogger("atlas.worker")
+SLOW_GRACE_SECONDS = 3
 
 
 def tick() -> int:
@@ -82,12 +83,17 @@ def _background_forever(stop: threading.Event) -> None:
 
 def run() -> None:
     """Orders never wait for research: the slow jobs run in their own thread, so sending,
-    following and pausing keep their one-second pace while a model call is in flight."""
+    following and pausing keep their one-second pace while a model call is in flight.
+
+    SIGTERM and SIGINT end the loop after the pass in progress. A research pass still waiting
+    on the model gets a short grace and is then left behind: its thread is a daemon and the
+    whole pass is one transaction, which the database rolls back when the process exits."""
     stop = threading.Event()
+    stop_on_signals(stop)
     slow = threading.Thread(target=_background_forever, args=(stop,), daemon=True, name="slow")
     slow.start()
     try:
-        while True:
+        while not stop.is_set():
             try:
                 count = tick()
                 signaled = autonomous()
@@ -96,8 +102,11 @@ def run() -> None:
                     log.info("processed=%s", count)
             except Exception:
                 log.exception("Worker iteration rolled back; dispatch blocked")
-            time.sleep(1)
-    except KeyboardInterrupt:
-        log.info("Worker stopped")
+            stop.wait(1)
     finally:
         stop.set()
+        slow.join(SLOW_GRACE_SECONDS)
+        if slow.is_alive():
+            log.warning("Worker stopped; the research pass in flight rolls back")
+        else:
+            log.info("Worker stopped")
