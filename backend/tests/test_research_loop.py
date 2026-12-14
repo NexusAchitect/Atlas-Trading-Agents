@@ -686,6 +686,11 @@ def test_reasoning_tokens_bill_as_output_once():
     assert llm._priced((APPROVE, untotalled))[1] == Decimal("0.0086")
 
 
+def test_thinking_counted_only_in_the_total_bills_as_output():
+    gemini = {"prompt_tokens": 1000, "completion_tokens": 100, "total_tokens": 2100}
+    assert llm._priced((APPROVE, gemini))[1] == Decimal("0.0086")
+
+
 def test_cycle_writes_a_readable_rule_and_still_refuses_the_hypothesis(client, monkeypatch):
     monkeypatch.setattr(settings(), "llm_api_key", "")
     monkeypatch.setattr(

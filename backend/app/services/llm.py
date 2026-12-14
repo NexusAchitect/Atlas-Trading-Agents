@@ -51,7 +51,11 @@ def charge(db: Session, tenant: str, amount: Decimal = CALL_USD, strict: bool = 
 
 
 def _tokens_usd(usage: dict) -> Decimal | None:
-    """Price by token type. Reasoning bills as output when completion_tokens leaves it out."""
+    """Price by token type. Reasoning bills as output when completion_tokens leaves it out.
+
+    Gemini reports thinking only through total_tokens, so whatever the total holds beyond
+    the prompt bills as output.
+    """
     cfg = settings()
     if usage.get("prompt_tokens") is None or usage.get("completion_tokens") is None:
         if usage.get("total_tokens") is None:
@@ -61,8 +65,10 @@ def _tokens_usd(usage: dict) -> Decimal | None:
     output = int(usage["completion_tokens"])
     reasoning = int((usage.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0)
     total = usage.get("total_tokens")
-    if total is None or int(total) >= prompt + output + reasoning:
+    if total is None:
         output += reasoning
+    else:
+        output = max(output, int(total) - prompt)
     return (
         Decimal(prompt) * cfg.llm_input_usd_per_million
         + Decimal(output) * cfg.llm_output_usd_per_million
