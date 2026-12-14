@@ -5,6 +5,10 @@ from app.domain.approval import Policy, judge, max_drawdown, monte_carlo
 from app.domain.portfolio import initial_margin
 from app.domain.strategy import on_bar
 
+CASH = Decimal("100000")
+FEE_BPS = Decimal(10)
+SLIPPAGE_BPS = Decimal(5)
+
 
 def _price(bar: dict) -> Decimal:
     return Decimal(str(bar["close"]))
@@ -27,8 +31,8 @@ def regime_label(bars: list[dict]) -> str:
 
 def run(
     bars: list[dict],
-    fee_bps: Decimal = Decimal(10),
-    slippage_bps: Decimal = Decimal(5),
+    fee_bps: Decimal = FEE_BPS,
+    slippage_bps: Decimal = SLIPPAGE_BPS,
     strategy=on_bar,
     stop_pct: Decimal | None = None,
     target_pct: Decimal | None = None,
@@ -36,7 +40,7 @@ def run(
     kind: str = "spot",
     margin_rate: Decimal | None = None,
 ) -> dict:
-    cash = Decimal("100000")
+    cash = CASH
     quantity = Decimal(0)
     cost = Decimal(0)
     held = 0
@@ -185,35 +189,54 @@ def required_bars(policy: Policy) -> int:
     return max(12, int((window / Decimal("0.3")).to_integral_value(ROUND_CEILING)))
 
 
+def window_starts(count: int) -> list[int]:
+    """Where each walk-forward test window begins, six bars of warm-up before its cut."""
+    if count >= 8:
+        cuts = [max(1, int(count * Decimal(part))) for part in ("0.5", "0.7")]
+    else:
+        cuts = [max(1, int(count * Decimal("0.7")))]
+    return [max(0, split - 6) if count > split else 0 for split in cuts]
+
+
+def final_window(count: int) -> int:
+    """Bars in the last test window, the smallest one that must still hold min_trades."""
+    return count - window_starts(count)[-1]
+
+
+def _replayed(source: str, sample: list[dict]):
+    from app.services.sandbox import run_series
+
+    series = run_series(source, sample)
+
+    def replay(window, position, rows=series):
+        del position
+        return rows[len(window) - 1]
+
+    return replay
+
+
+def final_run(bars: list[dict], source: str, **stops) -> dict:
+    """The last test window alone, replayed and charged exactly as walk_forward judges it."""
+    sample = bars[window_starts(len(bars))[-1] :]
+    return run(sample, strategy=_replayed(source, sample), **stops)
+
+
 def walk_forward(
     bars: list[dict], policy: Policy, strategy=on_bar, source: str | None = None, **stops
 ) -> dict:
-    if len(bars) >= 8:
-        cuts = [max(1, int(len(bars) * Decimal(part))) for part in ("0.5", "0.7")]
-    else:
-        cuts = [max(1, int(len(bars) * Decimal("0.7")))]
-    from app.services.sandbox import run_series
-
     def _execute(sample: list[dict], **extra):
         if source is None:
             return run(sample, strategy=strategy, **stops, **extra)
-        series = run_series(source, sample)
+        return run(sample, strategy=_replayed(source, sample), **stops, **extra)
 
-        def replay(window, position, rows=series):
-            del position
-            return rows[len(window) - 1]
-
-        return run(sample, strategy=replay, **stops, **extra)
-
+    starts = window_starts(len(bars))
     reasons: list[str] = []
     last = _execute(bars)
-    for split in cuts:
-        sample = bars[max(0, split - 6) :] if len(bars) > split else bars
+    for start in starts:
+        sample = bars[start:]
         test = _execute(sample)
-        doubled = _execute(sample, fee_bps=Decimal(20), slippage_bps=Decimal(10))
-        reasons.extend(
-            judge(test["pnls"], test["drawdown"], doubled["equity"] - Decimal("100000"), policy)
-        )
+        doubled = _execute(sample, fee_bps=2 * FEE_BPS, slippage_bps=2 * SLIPPAGE_BPS)
+        reasons.extend(judge(test["pnls"], test["drawdown"], doubled["equity"] - CASH, policy))
         if test["open_quantity"] > 0 and not test["had_exit"]:
             reasons.append("EXIT_REQUIRED")
         if test["lengths"] != list(range(1, len(test["lengths"]) + 1)):
@@ -227,7 +250,7 @@ def walk_forward(
         "passed": not unique,
         "test": last,
         "policy": policy.version,
-        "windows": len(cuts),
+        "windows": len(starts),
         "regime": regime_label(bars),
         "monte_carlo": str(monte_carlo(last["pnls"])),
         "perturbation": [list(pair) for pair in perturb(3, 6)],

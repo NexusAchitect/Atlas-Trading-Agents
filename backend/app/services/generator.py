@@ -3,9 +3,11 @@ import json
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.domain.approval import DEFAULT_POLICY
+from app.domain.approval import DEFAULT_POLICY, Policy
 from app.models import Experiment
 from app.schemas import Proposal
+from app.services.bars import count_bars
+from app.services.brief import scorecard, terms
 from app.services.llm import complete
 from app.services.memory import relevant
 from app.services.reply import parse
@@ -45,17 +47,17 @@ def _tested(db: Session, tenant: str) -> list[str]:
     lines = []
     for row in rows:
         reasons = ", ".join(str(item) for item in (row.result or {}).get("reasons", []))
-        lines.append(f"- [{row.status}] {row.hypothesis[:300]} ({reasons or 'no reasons'})")
+        score = scorecard(row.result or {}, row.params or {})
+        detail = "; ".join(item for item in (reasons or "no reasons", score) if item)
+        lines.append(f"- [{row.status}] {row.hypothesis[:300]} ({detail})")
     return lines
 
 
-def prompt(db: Session, tenant: str, context: dict) -> str:
-    policy = DEFAULT_POLICY
+def prompt(db: Session, tenant: str, context: dict, policy: Policy = DEFAULT_POLICY) -> str:
+    bars = count_bars(db, str(context.get("symbol", "")), context.get("timeframe"))
     parts = [
         f"Market context: {json.dumps(context, default=str, sort_keys=True)}",
-        f"Approval needs at least {policy.min_trades} closed trades in the last walk-forward "
-        f"window, profit factor of {policy.min_profit_factor} or more, drawdown of at most "
-        f"{policy.max_drawdown} and a positive result with doubled costs.",
+        *terms(policy, bars),
         "Lessons from memory:",
         *(_lessons(db, tenant, context) or ["- none"]),
         "Hypotheses already tested:",

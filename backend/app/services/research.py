@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.domain.approval import DEFAULT_POLICY, Policy
-from app.domain.backtest import walk_forward
+from app.domain.backtest import final_run, walk_forward
 from app.domain.strategy import on_bar
 from app.models import Experiment, StrategySource, StrategyVersion, uid
 from app.services.auditor import audit
@@ -61,6 +61,25 @@ def _result(report: dict, attempts: int) -> dict:
         "regime": report.get("regime", "range"),
         "monte_carlo": report.get("monte_carlo", "0"),
         "perturbation": report.get("perturbation", []),
+    }
+
+
+def _screen(bars: list[dict], code: str, stops: dict, policy: Policy) -> dict | None:
+    """Count the last window's trades before the auditor is paid. It is the replay walk_forward
+    judges, so a count below the minimum is the MIN_TRADES the full run would return. A crash
+    is left to walk_forward, which reports it after the audit as before."""
+    try:
+        test = final_run(bars, code, **stops)
+    except (RuntimeError, ValueError):
+        return None
+    if len(test["pnls"]) >= policy.min_trades:
+        return None
+    return {
+        "reasons": ["MIN_TRADES"],
+        "screen": "final_window",
+        "equity": str(test["equity"]),
+        "pnls": [str(item) for item in test["pnls"]],
+        "drawdown": str(test["drawdown"]),
     }
 
 
@@ -158,6 +177,21 @@ def cycle(
             hypothesis_hash=digest,
         )
 
+    def failed(experiment: Experiment) -> Experiment:
+        add_lesson(
+            db,
+            tenant,
+            "guidance",
+            context,
+            "Backtest reprovado",
+            ", ".join(experiment.result["reasons"]),
+            REPEAT_RULE,
+            "backtest",
+            experiment.id,
+            hypothesis_hash=digest,
+        )
+        return experiment
+
     lessons = relevant(db, tenant, context, hypothesis)
     locks = violated_locks(code, lessons)
     if is_repeat(db, tenant, hypothesis, change_note):
@@ -168,6 +202,12 @@ def cycle(
     builtin = code.strip() == inspect.getsource(on_bar).strip()
     if not builtin and not available():
         return rejected({"reasons": ["ISOLATION_UNAVAILABLE"]})
+    stops = _stops(context)
+    screened = None if builtin else _screen(bars, code, stops, policy)
+    if screened is not None:
+        experiment = rejected(screened)
+        db.flush()
+        return failed(experiment)
     audited: dict = {}
     if transport is not None or settings().llm_api_key:
         verdict = audit(db, tenant, code, transport)
@@ -177,7 +217,6 @@ def cycle(
         if verdict.verdict == "reject":
             lesson("Auditoria reprovou o código", "; ".join(verdict.defects)[:500] or "AUDIT")
             return rejected({"reasons": ["AUDIT"], **audited})
-    stops = _stops(context)
     try:
         report = walk_forward(
             bars,
@@ -205,17 +244,5 @@ def cycle(
         published = dict(result)
         published["strategy_id"] = _publish(db, experiment, hypothesis, code)
         experiment.result = published
-    else:
-        add_lesson(
-            db,
-            tenant,
-            "guidance",
-            context,
-            "Backtest reprovado",
-            ", ".join(result["reasons"]),
-            REPEAT_RULE,
-            "backtest",
-            experiment.id,
-            hypothesis_hash=digest,
-        )
-    return experiment
+        return experiment
+    return failed(experiment)

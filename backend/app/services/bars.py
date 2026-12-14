@@ -20,6 +20,17 @@ def load_bars(db: Session, symbol: str, timeframe: str | None = None) -> list[di
     ]
 
 
+def count_bars(db: Session, symbol: str, timeframe: str | None = None) -> int:
+    query = (
+        select(func.count(Candle.id))
+        .join(Instrument, Instrument.id == Candle.instrument_id)
+        .where(Instrument.symbol == symbol, Candle.complete.is_(True))
+    )
+    if timeframe:
+        query = query.where(Candle.timeframe == timeframe)
+    return int(db.scalar(query) or 0)
+
+
 def covered_markets(db: Session, minimum: int) -> list[tuple[str, str]]:
     """Symbols with enough complete candles, each with its best covered timeframe."""
     total = func.count(Candle.id)

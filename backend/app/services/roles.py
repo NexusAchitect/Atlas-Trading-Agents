@@ -10,6 +10,10 @@ GENERATOR = (
     '{"side": "BUY", "quantity": "1"} or {"side": "SELL", "quantity": "1"}, or an empty list. '
     "Decimal is already defined. Use only the standard library, with no files, network or "
     "randomness. Never read a future bar and always include an exit with SELL. "
+    "on_bar runs once per bar over thousands of bars within a few CPU seconds in total, so "
+    "read only the recent bars it needs. "
+    "Design for the trade frequency and the costs the approval policy states, not only for "
+    "profit per trade. "
     "Do not repeat a hypothesis that was already tested and obey every lesson and lock given."
 )
 AUDITOR = (

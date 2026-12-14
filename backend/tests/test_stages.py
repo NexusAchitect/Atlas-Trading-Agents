@@ -408,6 +408,7 @@ def test_cycle_auditor_spend_publish_and_attempts(client, monkeypatch):
     monkeypatch.setattr(
         "app.services.research.walk_forward", lambda *args, **kwargs: _passing_report()
     )
+    monkeypatch.setattr("app.services.research._screen", lambda *args: None)
 
     def transport(system, user):
         assert system == AUDITOR, "cycle must only call the auditor"
@@ -463,6 +464,7 @@ def test_lesson_lock_and_approval_reason(client, monkeypatch):
     monkeypatch.setattr(
         "app.services.research.walk_forward", lambda *args, **kwargs: _passing_report()
     )
+    monkeypatch.setattr("app.services.research._screen", lambda *args: None)
     created = client.post(
         "/api/memory/lessons",
         json={

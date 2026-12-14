@@ -11,8 +11,15 @@ from sqlalchemy import select
 
 from app.config import settings
 from app.db import SessionLocal
-from app.domain.approval import DEFAULT_POLICY
-from app.domain.backtest import required_bars
+from app.domain.approval import DEFAULT_POLICY, Policy
+from app.domain.backtest import (
+    FEE_BPS,
+    SLIPPAGE_BPS,
+    final_run,
+    final_window,
+    required_bars,
+    window_starts,
+)
 from app.domain.strategy import on_bar
 from app.models import (
     Candle,
@@ -26,7 +33,8 @@ from app.models import (
 )
 from app.services import llm, sandbox
 from app.services.auditor import audit
-from app.services.generator import ProposalError, propose
+from app.services.bars import load_bars
+from app.services.generator import ProposalError, prompt, propose
 from app.services.llm import LlmError
 from app.services.market_data import store_candles
 from app.services.memory import REPEAT_RULE, add_lesson, fingerprint, is_repeat
@@ -742,3 +750,101 @@ def test_repeat_still_matches_a_hash_left_in_rule(client):
         db.flush()
         add_lesson(db, tenant, "lock", {}, "Trava", "expressão", digest, "human")
         assert is_repeat(db, tenant, HYPOTHESIS, "") is False
+
+
+RARE = (
+    "def on_bar(bars, position):\n"
+    "    held = Decimal(str(position.get('quantity', '0')))\n"
+    "    if held == 0 and len(bars) % 50 == 0:\n"
+    "        return [{'side': 'BUY', 'quantity': '1'}]\n"
+    "    if held > 0:\n"
+    "        return [{'side': 'SELL', 'quantity': str(held)}]\n"
+    "    return []\n"
+)
+
+
+def test_prompt_states_the_policy_in_configured_numbers(client):
+    signup(client, "policy@example.com")
+    _candles()
+    policy = Policy(min_trades=37, min_profit_factor=Decimal("1.45"), max_drawdown=Decimal("0.13"))
+    window = final_window(700)
+    assert window == 700 - window_starts(700)[-1] == 216
+    assert final_window(13139) == 3948
+    trip = 2 * (FEE_BPS + SLIPPAGE_BPS)
+    with SessionLocal() as db:
+        text = prompt(db, _tenant(), {"symbol": SYMBOL, "timeframe": "1h"}, policy)
+        default = prompt(db, _tenant(), {"symbol": SYMBOL, "timeframe": "1h"})
+        bars = load_bars(db, SYMBOL, "1h")
+    assert "on the 700 bars available" in text
+    assert f"last one of {window} bars, needs at least 37 closed trades" in text
+    assert f"every {window // 37} bars on average" in text
+    assert "profit factor of 1.45 or more, drawdown of at most 0.13" in text
+    assert f"{FEE_BPS} bps of fee and {SLIPPAGE_BPS} bps of slippage" in text
+    assert f"{trip} bps per round trip and {2 * trip} bps with doubled costs" in text
+    assert "MIN_TRADES" in text
+    assert f"needs at least {DEFAULT_POLICY.min_trades} closed trades" in default
+    assert f"every {window // DEFAULT_POLICY.min_trades} bars" in default
+    assert len(final_run(bars, STRATEGY)["lengths"]) == window
+
+
+def test_tested_hypotheses_carry_reasons_and_metrics(client):
+    signup(client, "scorecard@example.com")
+    _candles()
+    tenant = _tenant()
+    context = {"symbol": SYMBOL, "timeframe": "1h"}
+    with SessionLocal.begin() as db:
+        db.add(
+            Experiment(
+                tenant_id=tenant,
+                hypothesis=HYPOTHESIS,
+                hypothesis_fp=fingerprint(HYPOTHESIS),
+                code=STRATEGY,
+                code_hash="0" * 64,
+                params={
+                    **context,
+                    "stop_pct": "0.035",
+                    "target_pct": "0.07",
+                    "max_hold_bars": "36",
+                },
+                result={
+                    "reasons": ["MIN_TRADES", "PROFIT_FACTOR"],
+                    "pnls": ["10", "-5", "3"],
+                    "drawdown": "0.0776",
+                    "equity": "92956",
+                },
+                status="rejected",
+                origin="generator",
+            )
+        )
+        add_lesson(
+            db, tenant, "guidance", context, "Backtest reprovado", "MIN_TRADES", "x", "backtest"
+        )
+    with SessionLocal() as db:
+        text = prompt(db, tenant, context)
+    assert "- [backtest/guidance] Backtest reprovado: MIN_TRADES" in text
+    assert (
+        f"- [rejected] {HYPOTHESIS} (MIN_TRADES, PROFIT_FACTOR; 3 trades in the last window; "
+        "profit factor 2.60; drawdown 0.078; return -0.0704; stop_pct 0.035; target_pct 0.07; "
+        "max_hold_bars 36)"
+    ) in text
+
+
+def test_rare_strategy_is_rejected_before_the_auditor(client, lab):
+    lab.proposals = [_proposal(OTHER, RARE), _proposal()]
+    maintain()
+    maintain()
+    rows = _experiments()
+    assert [row.status for row in rows] == ["rejected"]
+    assert rows[0].result["reasons"] == ["MIN_TRADES"]
+    assert rows[0].result["screen"] == "final_window"
+    assert len(rows[0].result["pnls"]) == 4
+    assert lab.count(AUDITOR) == 0
+    assert _spend() == (1, Decimal("0.01"))
+    with SessionLocal() as db:
+        lesson = db.scalar(select(Lesson).where(Lesson.summary == "Backtest reprovado"))
+        assert lesson.cause == "MIN_TRADES"
+        assert lesson.evidence_id == rows[0].id
+    _elapse()
+    maintain()
+    assert "4 trades in the last window" in lab.calls[-1][1]
+    assert "- [backtest/guidance] Backtest reprovado: MIN_TRADES" in lab.calls[-1][1]
