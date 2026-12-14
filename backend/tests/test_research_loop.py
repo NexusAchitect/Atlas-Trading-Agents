@@ -623,8 +623,12 @@ def test_remote_transport_request_and_failure(monkeypatch):
     assert llm.remote("system text", "user text") == (APPROVE, {"total_tokens": 1500})
     assert seen["url"] == "https://api.openai.com/v1/chat/completions"
     assert seen["auth"] == "Bearer test-key"
-    assert seen["timeout"] == 60
+    assert seen["timeout"] == 300
     assert [item["role"] for item in seen["body"]["messages"]] == ["system", "user"]
+
+    monkeypatch.setattr(settings(), "llm_timeout_seconds", 45)
+    llm.remote("system text", "user text")
+    assert seen["timeout"] == 45
 
     def refused(request, timeout):
         raise urllib.error.URLError("connection refused")
@@ -632,6 +636,54 @@ def test_remote_transport_request_and_failure(monkeypatch):
     monkeypatch.setattr(llm.urllib.request, "urlopen", refused)
     with pytest.raises(LlmError):
         llm.remote("system text", "user text")
+
+
+def test_reported_ticks_are_the_charge():
+    usage = {
+        "prompt_tokens": 1000,
+        "completion_tokens": 10,
+        "total_tokens": 2010,
+        "completion_tokens_details": {"reasoning_tokens": 1000},
+        "cost_in_usd_ticks": 123_450_000,
+    }
+    assert llm._priced((APPROVE, usage)) == (APPROVE, Decimal("0.012345"))
+
+
+def test_tokens_are_priced_as_input_and_output(monkeypatch):
+    usage = {"prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 1500}
+    assert llm._priced((APPROVE, usage))[1] == Decimal("0.005")
+
+    monkeypatch.setattr(settings(), "llm_input_usd_per_million", Decimal("1"))
+    monkeypatch.setattr(settings(), "llm_output_usd_per_million", Decimal("10"))
+    assert llm._priced((APPROVE, usage))[1] == Decimal("0.006")
+
+    assert llm._priced((APPROVE, {"total_tokens": 1500}))[1] == Decimal("0.015")
+    assert llm._priced((APPROVE, {}))[1] == llm.CALL_USD
+
+
+def test_reasoning_tokens_bill_as_output_once():
+    separate = {
+        "prompt_tokens": 1000,
+        "completion_tokens": 100,
+        "total_tokens": 2100,
+        "completion_tokens_details": {"reasoning_tokens": 1000},
+    }
+    assert llm._priced((APPROVE, separate))[1] == Decimal("0.0086")
+
+    included = {
+        "prompt_tokens": 1000,
+        "completion_tokens": 1100,
+        "total_tokens": 2100,
+        "completion_tokens_details": {"reasoning_tokens": 1000},
+    }
+    assert llm._priced((APPROVE, included))[1] == Decimal("0.0086")
+
+    untotalled = {
+        "prompt_tokens": 1000,
+        "completion_tokens": 100,
+        "completion_tokens_details": {"reasoning_tokens": 1000},
+    }
+    assert llm._priced((APPROVE, untotalled))[1] == Decimal("0.0086")
 
 
 def test_cycle_writes_a_readable_rule_and_still_refuses_the_hypothesis(client, monkeypatch):

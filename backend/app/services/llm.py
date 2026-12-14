@@ -10,6 +10,8 @@ from app.config import settings
 from app.models import LlmSpend, now
 
 CALL_USD = Decimal("0.01")
+TICKS_PER_USD = Decimal(10) ** 10
+MILLION = Decimal(1_000_000)
 
 
 class SpendCap(RuntimeError):
@@ -48,13 +50,36 @@ def charge(db: Session, tenant: str, amount: Decimal = CALL_USD, strict: bool = 
     row.calls += 1
 
 
+def _tokens_usd(usage: dict) -> Decimal | None:
+    """Price by token type. Reasoning bills as output when completion_tokens leaves it out."""
+    cfg = settings()
+    if usage.get("prompt_tokens") is None or usage.get("completion_tokens") is None:
+        if usage.get("total_tokens") is None:
+            return None
+        return Decimal(int(usage["total_tokens"])) * cfg.llm_output_usd_per_million / MILLION
+    prompt = int(usage["prompt_tokens"])
+    output = int(usage["completion_tokens"])
+    reasoning = int((usage.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0)
+    total = usage.get("total_tokens")
+    if total is None or int(total) >= prompt + output + reasoning:
+        output += reasoning
+    return (
+        Decimal(prompt) * cfg.llm_input_usd_per_million
+        + Decimal(output) * cfg.llm_output_usd_per_million
+    ) / MILLION
+
+
 def _priced(raw) -> tuple[str, Decimal]:
     if isinstance(raw, tuple):
         text, usage = raw
         if isinstance(usage, dict) and usage.get("usd") is not None:
             return str(text), Decimal(str(usage["usd"]))
-        if isinstance(usage, dict) and usage.get("total_tokens") is not None:
-            return str(text), Decimal(str(usage["total_tokens"])) * Decimal("0.000002")
+        if isinstance(usage, dict) and usage.get("cost_in_usd_ticks") is not None:
+            return str(text), Decimal(int(usage["cost_in_usd_ticks"])) / TICKS_PER_USD
+        if isinstance(usage, dict):
+            amount = _tokens_usd(usage)
+            if amount is not None:
+                return str(text), amount
         return str(text), CALL_USD
     return str(raw), CALL_USD
 
@@ -74,7 +99,7 @@ def remote(system: str, user: str):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310
+        with urllib.request.urlopen(request, timeout=cfg.llm_timeout_seconds) as response:  # noqa: S310
             payload = json.loads(response.read().decode())
         text = payload["choices"][0]["message"]["content"]
         usage = payload.get("usage")

@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_model: str = "gpt-4o-mini"
     llm_daily_usd: Decimal = Decimal("2")
+    llm_input_usd_per_million: Decimal = Field(default=Decimal("2"), ge=0)
+    llm_output_usd_per_million: Decimal = Field(default=Decimal("6"), ge=0)
+    llm_timeout_seconds: int = Field(default=300, ge=1)
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     exchange_id: str = "binance"
