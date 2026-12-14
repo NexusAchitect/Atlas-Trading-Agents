@@ -15,6 +15,10 @@ os.environ.setdefault(
 os.environ["ENVIRONMENT"] = "test"
 os.environ.setdefault("ENCRYPTION_KEY", Fernet.generate_key().decode())
 os.environ["MAIL_DIR"] = str(Path("var/test-mail").resolve())
+from app.config import Settings  # noqa: E402
+
+# A developer's backend/.env may hold a real LLM key and flags; tests must never see them.
+Settings.model_config["env_file"] = None
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services.trading import seed  # noqa: E402
