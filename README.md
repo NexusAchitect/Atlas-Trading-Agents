@@ -71,7 +71,7 @@ Código de estratégia que não é o embutido só roda dentro do [bubblewrap](ht
 bwrap --unshare-all --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 /usr/bin/true && echo ok
 ```
 
-Se o comando falhar, a pesquisa com código gerado falha fechado (`isolation unavailable`) e a simulação continua igual. No Docker Compose o isolamento não fica disponível com as opções padrão; use a aplicação no host para a pesquisa autônoma. Detalhes em [Riscos](docs/RISKS.md).
+Se o comando falhar, a pesquisa com código gerado falha fechado (`isolation unavailable`) e a simulação continua igual. No Docker Compose o isolamento não fica disponível com as opções padrão; use a aplicação no host ou o Podman rootless (seção "Podman sem Compose"), onde o `bwrap` funciona dentro do contêiner com a rede bloqueada. Detalhes em [Riscos](docs/RISKS.md).
 
 ### Paper na testnet da Binance (opcional)
 
@@ -130,6 +130,55 @@ No Compose, consulte e-mails com:
 
 ```bash
 docker compose exec api python -c 'from pathlib import Path; [print(p.read_text()) for p in Path("var/mail").glob("*.json")]'
+```
+
+## Podman sem Compose
+
+Rota usada na verificação de 13/12/2026, com Podman rootless e o seccomp padrão. Nessa configuração o sandbox `bwrap` funciona dentro do contêiner, com a rede bloqueada (veja [Riscos](docs/RISKS.md)). Rode da raiz do repositório, com `backend/.env` preenchido:
+
+```bash
+podman build -t localhost/atlas-trading-backend:local ./backend
+podman build -t localhost/atlas-trading-web:local ./web
+podman network create atlas-trading
+
+podman run -d --name atlas-postgres --network atlas-trading --network-alias postgres \
+  -e POSTGRES_USER=atlas -e POSTGRES_PASSWORD=atlas_local -e POSTGRES_DB=atlas \
+  -v atlas-pgdata:/var/lib/postgresql/data -p 127.0.0.1:5432:5432 \
+  --health-cmd 'pg_isready -U atlas -d atlas' --health-interval 3s --health-timeout 3s --health-retries 20 \
+  --restart unless-stopped docker.io/library/postgres:17-alpine
+
+podman run --rm --network atlas-trading --env-file backend/.env \
+  -e DATABASE_URL=postgresql+psycopg://atlas:atlas_local@postgres:5432/atlas \
+  localhost/atlas-trading-backend:local alembic upgrade head
+
+podman run -d --name atlas-api --network atlas-trading --network-alias api --env-file backend/.env \
+  -e DATABASE_URL=postgresql+psycopg://atlas:atlas_local@postgres:5432/atlas \
+  -v atlas-mail:/app/var/mail -p 127.0.0.1:8100:8100 \
+  --health-cmd '["python","-c","import urllib.request; urllib.request.urlopen(\"http://127.0.0.1:8100/api/health\")"]' \
+  --health-interval 10s --health-timeout 3s --health-retries 10 \
+  --restart unless-stopped localhost/atlas-trading-backend:local
+
+podman run -d --name atlas-worker --network atlas-trading --network-alias worker --env-file backend/.env \
+  -e DATABASE_URL=postgresql+psycopg://atlas:atlas_local@postgres:5432/atlas \
+  --restart unless-stopped localhost/atlas-trading-backend:local python -m app.worker
+
+podman run -d --name atlas-web --network atlas-trading --network-alias web -e HOSTNAME=0.0.0.0 \
+  -p 127.0.0.1:3000:3000 --restart unless-stopped localhost/atlas-trading-web:local
+```
+
+O `--env-file` é lido só na criação do contêiner. Depois de mudar `backend/.env`, recrie API e worker (`podman rm -f atlas-api atlas-worker` e os dois `podman run` acima). O volume `atlas-pgdata` guarda o banco; não o remova.
+
+E-mail local de verificação e recuperação (fica no volume `atlas-mail`):
+
+```bash
+podman exec atlas-api python -c 'import json; from pathlib import Path; [print((m := json.loads(p.read_text()))["to"], m["purpose"], m["token"]) for p in sorted(Path("var/mail").glob("*.json"))]'
+```
+
+Ingestão e uma passada da pesquisa podem ser chamadas direto, sem ligar `MARKET_INGEST` nem `RESEARCH_WORKER`:
+
+```bash
+podman exec atlas-api python -c 'from app.db import SessionLocal; from app.adapters.market import CcxtMarket; from app.services.ingest import ingest; db = SessionLocal(); print(ingest(db, CcxtMarket(), "BTC/USDT", "1h", limit=13140)); db.commit()'
+podman exec atlas-api python -c 'from app.db import SessionLocal; from app.workers.research import produce, run_queued; db = SessionLocal(); print(produce(db)); db.commit(); print(run_queued(db)); db.commit()'
 ```
 
 ## Testes
