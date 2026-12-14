@@ -4,8 +4,8 @@ import { useOperation } from "../hooks/use-operation";
 import { liveReconciliationSummary } from "../lib/capital";
 import { paperMissingText } from "../lib/operation";
 import { AgentModes } from "./agent-modes";
+import { DeskScreen } from "./desk-screen";
 import { DriftSection } from "./drift-section";
-import { DuskFrame } from "./dusk-frame";
 import { FlattenPositions } from "./flatten-positions";
 import { PaperOrdersSection } from "./paper-orders-section";
 import { PositionsSection } from "./positions-section";
@@ -14,22 +14,31 @@ import { ReconciliationStatus } from "./reconciliation-status";
 const LIVE_DRIFT =
   "O desvio compara o retorno médio por trade fechado no livro real com o backtest da própria estratégia. Fora da faixa, essa estratégia recua para paper.";
 
+const title = "Operação";
+const lede =
+  "Ordens em paper e no capital real, a conferência com a corretora e o desvio de cada estratégia contra o próprio backtest.";
+
 export function OperationDesk() {
+  return (
+    <DeskScreen route="/operacao" title={title} lede={lede}>
+      <OperationBoard />
+    </DeskScreen>
+  );
+}
+
+function OperationBoard() {
   const operation = useOperation();
   const { signedIn, paper, paperMissing, ordersMissing } = operation;
   const missing = paperMissingText(paperMissing, ordersMissing);
   const cancellingMode = operation.cancelMode;
 
   return (
-    <DuskFrame
-      title="Operação"
-      lede="Ordens em paper e no capital real, a conferência com a corretora e o desvio de cada estratégia contra o próprio backtest."
-    >
-      {operation.note && (
+    <>
+      {operation.note ? (
         <p className="note" role="alert">
           {operation.note}
         </p>
-      )}
+      ) : null}
       {missing && (
         <p className="note" role="status">
           {missing}
@@ -128,6 +137,6 @@ export function OperationDesk() {
         ready={operation.positionsReady}
         failed={operation.positionsFailed}
       />
-    </DuskFrame>
+    </>
   );
 }

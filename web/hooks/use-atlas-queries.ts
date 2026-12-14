@@ -9,18 +9,10 @@ import {
   Profile,
   Strategy,
 } from "../lib/types";
+import { WorkspacePage } from "../lib/workspace-page";
 import { readSession, readSessions } from "../lib/values";
 
-export type Page =
-  | "overview"
-  | "agents"
-  | "strategies"
-  | "orders"
-  | "profile"
-  | "brokers"
-  | "risk"
-  | "security"
-  | "audit";
+export type Page = WorkspacePage;
 
 export function useAtlasQueries(page: Page) {
   const qc = useQueryClient();

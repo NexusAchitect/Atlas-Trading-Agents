@@ -1,15 +1,10 @@
-"use client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
-import { Workspace } from "../components/workspace";
+import { WorkspaceHome } from "../components/workspace-home";
 
-export default function Home() {
-  const [client] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-  );
-  return (
-    <QueryClientProvider client={client}>
-      <Workspace />
-    </QueryClientProvider>
-  );
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const params = await searchParams;
+  return <WorkspaceHome initialPage={params.page} />;
 }

@@ -260,6 +260,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/profile/questionnaire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Questionnaire */
+        get: operations["get_questionnaire_api_profile_questionnaire_get"];
+        put?: never;
+        /** Post Questionnaire */
+        post: operations["post_questionnaire_api_profile_questionnaire_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents": {
         parameters: {
             query?: never;
@@ -1193,6 +1211,15 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** FiredView */
+        FiredView: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** FlattenInput */
         FlattenInput: {
             /**
@@ -1222,6 +1249,18 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** IllustrationView */
+        IllustrationView: {
+            /** Instrument */
+            instrument: string;
+            /**
+             * Fit
+             * @enum {string}
+             */
+            fit: "compativel" | "analise" | "incompativel";
+        } & {
+            [key: string]: unknown;
         };
         /** IngestInput */
         IngestInput: {
@@ -1613,6 +1652,39 @@ export interface components {
             context?: {
                 [key: string]: unknown;
             };
+        };
+        /** QuestionnaireInput */
+        QuestionnaireInput: {
+            /** Answers */
+            answers: {
+                [key: string]: "A" | "B" | "C" | "D" | "E";
+            };
+        };
+        /** QuestionnaireView */
+        QuestionnaireView: {
+            /** Score */
+            score: number;
+            /** Raw Profile */
+            raw_profile: string;
+            /** Final Profile */
+            final_profile: string;
+            /** Raw Text */
+            raw_text: string;
+            /** Final Text */
+            final_text: string;
+            /** Locks */
+            locks: components["schemas"]["FiredView"][];
+            /** Contradictions */
+            contradictions: components["schemas"]["FiredView"][];
+            /** Illustrative */
+            illustrative: components["schemas"]["IllustrationView"][];
+            /**
+             * Completed At
+             * Format: date-time
+             */
+            completed_at: string;
+        } & {
+            [key: string]: unknown;
         };
         /** ReconciliationView */
         ReconciliationView: {
@@ -2390,6 +2462,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuitabilityView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_questionnaire_api_profile_questionnaire_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionnaireView"] | null;
+                };
+            };
+        };
+    };
+    post_questionnaire_api_profile_questionnaire_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionnaireInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionnaireView"];
                 };
             };
             /** @description Validation Error */

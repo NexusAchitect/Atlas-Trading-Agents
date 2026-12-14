@@ -40,6 +40,25 @@ class Profile(Base):
     policy_version: Mapped[str] = mapped_column(String(30), default="suitability-1")
 
 
+class InvestorSuitability(Base):
+    """Educational questionnaire kept beside the trading profile.
+
+    Scores and caps live here. They do not feed eligibility, capital steps, or mode.
+    """
+
+    __tablename__ = "investor_suitability"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), unique=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    answers: Mapped[dict] = mapped_column(JSON)
+    score: Mapped[int] = mapped_column(Integer)
+    raw_profile: Mapped[str] = mapped_column(String(20))
+    final_profile: Mapped[str] = mapped_column(String(20))
+    locks: Mapped[list] = mapped_column(JSON)
+    contradictions: Mapped[list] = mapped_column(JSON)
+    completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class Account(Base):
     __tablename__ = "broker_accounts"
     __table_args__ = (

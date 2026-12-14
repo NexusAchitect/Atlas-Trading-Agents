@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { DuskFrame } from "../../components/dusk-frame";
+import { DeskScreen } from "../../components/desk-screen";
 import { Lesson, LessonDraft, useLessons } from "../../hooks/use-memory";
 
 const empty = {
@@ -35,14 +35,27 @@ function readContext(raw: string): Record<string, unknown> | null {
   if (!text) return {};
   try {
     const parsed = JSON.parse(text) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      return null;
     return parsed as Record<string, unknown>;
   } catch {
     return null;
   }
 }
 
+const title = "Memória";
+const lede =
+  "Lições de orientação entram no contexto. Travas são regras que o código verifica. Inativas continuam na lista quando a API as devolve.";
+
 export default function MemoryPage() {
+  return (
+    <DeskScreen route="/memoria" title={title} lede={lede}>
+      <MemoryBoard />
+    </DeskScreen>
+  );
+}
+
+function MemoryBoard() {
   const { rows, note, busy, toggle, create, save, fail } = useLessons();
   const [editing, setEditing] = useState("");
   const [formKey, setFormKey] = useState(0);
@@ -66,9 +79,7 @@ export default function MemoryPage() {
       context,
       origin: String(data.get("origin") || "human").trim() || "human",
     };
-    const ok = current
-      ? await save(current, draft)
-      : await create(draft);
+    const ok = current ? await save(current, draft) : await create(draft);
     if (ok) {
       setEditing("");
       setFormKey((value) => value + 1);
@@ -76,16 +87,17 @@ export default function MemoryPage() {
   }
 
   return (
-    <DuskFrame
-      title="Memória"
-      lede="Lições de orientação entram no contexto. Travas são regras que o código verifica. Inativas continuam na lista quando a API as devolve."
-    >
-      {note && (
+    <>
+      {note ? (
         <p className="note" role="alert">
           {note}
         </p>
-      )}
-      <form className="entry" key={`${editing || "new"}-${formKey}`} onSubmit={(event) => void submit(event)}>
+      ) : null}
+      <form
+        className="entry"
+        key={`${editing || "new"}-${formKey}`}
+        onSubmit={(event) => void submit(event)}
+      >
         <label>
           Tipo
           <select name="kind" defaultValue={fields.kind} required>
@@ -95,19 +107,41 @@ export default function MemoryPage() {
         </label>
         <label>
           O que aconteceu
-          <textarea name="summary" required minLength={2} maxLength={500} defaultValue={fields.summary} />
+          <textarea
+            name="summary"
+            required
+            minLength={2}
+            maxLength={500}
+            defaultValue={fields.summary}
+          />
         </label>
         <label>
           Causa
-          <input name="cause" required minLength={2} maxLength={500} defaultValue={fields.cause} />
+          <input
+            name="cause"
+            required
+            minLength={2}
+            maxLength={500}
+            defaultValue={fields.cause}
+          />
         </label>
         <label>
           Regra
-          <input name="rule" required minLength={1} maxLength={500} defaultValue={fields.rule} />
+          <input
+            name="rule"
+            required
+            minLength={1}
+            maxLength={500}
+            defaultValue={fields.rule}
+          />
         </label>
         <label>
           Contexto (objeto JSON)
-          <textarea name="context" defaultValue={fields.context} spellCheck={false} />
+          <textarea
+            name="context"
+            defaultValue={fields.context}
+            spellCheck={false}
+          />
         </label>
         {!current && (
           <label>
@@ -133,38 +167,50 @@ export default function MemoryPage() {
           )}
         </div>
       </form>
-      {!note && !rows.length && <p className="quiet">Nenhuma lição registrada.</p>}
-      <table>
-        <thead>
-          <tr>
-            <th>Tipo</th>
-            <th>O que aconteceu</th>
-            <th>Causa</th>
-            <th>Regra</th>
-            <th>Situação</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.id}>
-              <td>{kindLabel(row.kind)}</td>
-              <td>{row.summary}</td>
-              <td>{row.cause}</td>
-              <td>{row.rule}</td>
-              <td>{row.active ? "ativa" : "inativa"}</td>
-              <td>
-                <button type="button" disabled={busy} onClick={() => setEditing(row.id)}>
-                  Editar
-                </button>{" "}
-                <button type="button" disabled={busy} onClick={() => void toggle(row)}>
-                  {row.active ? "Desativar" : "Reativar"}
-                </button>
-              </td>
+      {!note && !rows.length ? (
+        <p className="quiet">Nenhuma lição registrada.</p>
+      ) : null}
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tipo</th>
+              <th>O que aconteceu</th>
+              <th>Causa</th>
+              <th>Regra</th>
+              <th>Situação</th>
+              <th></th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </DuskFrame>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <td>{kindLabel(row.kind)}</td>
+                <td>{row.summary}</td>
+                <td>{row.cause}</td>
+                <td>{row.rule}</td>
+                <td>{row.active ? "ativa" : "inativa"}</td>
+                <td>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setEditing(row.id)}
+                  >
+                    Editar
+                  </button>{" "}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void toggle(row)}
+                  >
+                    {row.active ? "Desativar" : "Reativar"}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }

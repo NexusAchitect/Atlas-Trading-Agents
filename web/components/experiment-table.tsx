@@ -71,22 +71,24 @@ function ExperimentRow({ row }: { row: Experiment }) {
 
 export function ExperimentTable({ rows }: { rows: Experiment[] }) {
   return (
-    <table className="experiments">
-      <thead>
-        <tr>
-          <th>Hipótese</th>
-          <th>Origem</th>
-          <th>Estado</th>
-          <th>Avaliação</th>
-          <th>Hash</th>
-          <th>Quando</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <ExperimentRow key={row.id} row={row} />
-        ))}
-      </tbody>
-    </table>
+    <div className="table-wrap">
+      <table className="experiments">
+        <thead>
+          <tr>
+            <th>Hipótese</th>
+            <th>Origem</th>
+            <th>Estado</th>
+            <th>Avaliação</th>
+            <th>Hash</th>
+            <th>Quando</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <ExperimentRow key={row.id} row={row} />
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

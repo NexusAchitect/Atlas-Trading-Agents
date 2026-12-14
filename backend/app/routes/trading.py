@@ -6,12 +6,14 @@ from app.routes.catalog import router as catalog_router
 from app.routes.dashboard import router as dashboard_router
 from app.routes.orders import router as orders_router
 from app.routes.profile import router as profile_router
+from app.routes.profile_questionnaire import router as profile_questionnaire_router
 from app.routes.risk import router as risk_router
 
 router = APIRouter()
 for item in (
     catalog_router,
     profile_router,
+    profile_questionnaire_router,
     agents_router,
     orders_router,
     risk_router,

@@ -20,10 +20,14 @@ import { ThemeControls } from "./theme-controls";
 import { Button } from "./ui";
 import { WorkspaceFrame } from "./workspace-frame";
 
-export function Workspace() {
+export function Workspace({
+  initialPage = "overview",
+}: {
+  initialPage?: Page;
+}) {
   const [lang, setLang] = useState<Lang>("pt");
   const [light, setLight] = useState(false);
-  const [page, setPage] = useState<Page>("overview");
+  const [page, setPage] = useState<Page>(initialPage);
   const [create, setCreate] = useState(false);
   const [selected, setSelected] = useState("");
   const [orderKey, setOrderKey] = useState("");

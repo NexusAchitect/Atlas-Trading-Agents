@@ -68,6 +68,9 @@ export const copy = {
     derivatives_knowledge: "Conhecimento de derivativos",
     scoreHint:
       "Escala de 0 (mínimo) a 4 (alto/longo). Liquidez 4 = necessidade imediata.",
+    rulesButton: "Regra",
+    rulesTitle: "Regras",
+    close: "Fechar",
     eligible: "Elegível para simulação",
     ineligible: "Produto restrito para este perfil",
     capacity: "Capacidade",
@@ -193,6 +196,9 @@ export const copy = {
     derivatives_knowledge: "Derivatives knowledge",
     scoreHint:
       "Scale from 0 (minimum) to 4 (high/long). Liquidity 4 = immediate need.",
+    rulesButton: "Rule",
+    rulesTitle: "Rules",
+    close: "Close",
     eligible: "Eligible for simulation",
     ineligible: "Product restricted for this profile",
     capacity: "Capacity",

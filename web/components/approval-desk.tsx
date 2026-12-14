@@ -4,27 +4,38 @@ import { FormEvent } from "react";
 import { useApproval } from "../hooks/use-approval";
 import { useCapital } from "../hooks/use-capital";
 import { CapitalLadder } from "./capital-ladder";
-import { DuskFrame } from "./dusk-frame";
+import { DeskScreen } from "./desk-screen";
 import { StepProposalForm } from "./step-proposal";
 import { StrategyGates } from "./strategy-gates";
 
+const title = "Aprovação";
+const lede =
+  "A confirmação humana é uma das travas. A flag de capital real não muda nesta tela.";
+
 export function ApprovalDesk() {
+  return (
+    <DeskScreen route="/aprovacao" title={title} lede={lede}>
+      <ApprovalBoard />
+    </DeskScreen>
+  );
+}
+
+function ApprovalBoard() {
   const approval = useApproval();
   const capital = useCapital();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const strategyId = String(new FormData(event.currentTarget).get("strategy_id") || "");
+    const strategyId = String(
+      new FormData(event.currentTarget).get("strategy_id") || "",
+    );
     void approval.approve(strategyId);
   }
 
   return (
-    <DuskFrame
-      title="Aprovação"
-      lede="A confirmação humana é uma das travas. A flag de capital real não muda nesta tela."
-    >
-      {approval.note && <p role="alert">{approval.note}</p>}
-      {capital.note && <p role="alert">{capital.note}</p>}
+    <>
+      {approval.note ? <p role="alert">{approval.note}</p> : null}
+      {capital.note ? <p role="alert">{capital.note}</p> : null}
       {approval.status && (
         <p role="status">
           Estado registrado: {approval.status}.
@@ -50,7 +61,11 @@ export function ApprovalDesk() {
           {approval.rows.length ? (
             <label>
               Estratégia
-              <select name="strategy_id" defaultValue={approval.rows[0].id} required>
+              <select
+                name="strategy_id"
+                defaultValue={approval.rows[0].id}
+                required
+              >
                 {approval.rows.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.name} · {row.status}
@@ -69,6 +84,6 @@ export function ApprovalDesk() {
           </button>
         </form>
       </section>
-    </DuskFrame>
+    </>
   );
 }

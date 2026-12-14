@@ -2,8 +2,12 @@
 
 import {
   Activity,
+  BadgeCheck,
+  BookOpen,
   Bot,
+  ChartLine,
   Check,
+  FlaskConical,
   Landmark,
   Layers3,
   LayoutDashboard,
@@ -16,19 +20,53 @@ import {
 import { ReactNode } from "react";
 import { Page } from "../hooks/use-atlas-queries";
 import { Copy } from "../lib/i18n";
+import { DeskRoute } from "../lib/workspace-page";
 import { Brand, Button } from "./ui";
 
-const navigation = [
-  ["overview", LayoutDashboard],
-  ["agents", Bot],
-  ["strategies", Layers3],
-  ["orders", Activity],
-  ["profile", ShieldCheck],
-  ["brokers", Landmark],
-  ["risk", ShieldOff],
-  ["security", Wallet],
-  ["audit", Check],
-] as const;
+type MenuIcon = typeof LayoutDashboard;
+
+type PageEntry = {
+  kind: "page";
+  page: Page;
+  icon: MenuIcon;
+};
+
+type RouteEntry = {
+  kind: "route";
+  href: DeskRoute;
+  icon: MenuIcon;
+} & ({ copyKey: "orders" } | { label: string });
+
+const menu: Array<PageEntry | RouteEntry> = [
+  { kind: "page", page: "overview", icon: LayoutDashboard },
+  { kind: "page", page: "agents", icon: Bot },
+  { kind: "page", page: "strategies", icon: Layers3 },
+  { kind: "route", href: "/operacao", icon: Activity, copyKey: "orders" },
+  { kind: "page", page: "profile", icon: ShieldCheck },
+  { kind: "page", page: "brokers", icon: Landmark },
+  { kind: "page", page: "risk", icon: ShieldOff },
+  { kind: "page", page: "security", icon: Wallet },
+  { kind: "page", page: "audit", icon: Check },
+  { kind: "route", href: "/mercado", icon: ChartLine, label: "Mercado" },
+  { kind: "route", href: "/laboratorio", icon: FlaskConical, label: "Laboratório" },
+  { kind: "route", href: "/memoria", icon: BookOpen, label: "Memória" },
+  { kind: "route", href: "/aprovacao", icon: BadgeCheck, label: "Aprovação" },
+];
+
+function menuLabel(item: PageEntry | RouteEntry, c: Copy) {
+  if (item.kind === "page") return c[item.page];
+  if ("copyKey" in item) return c[item.copyKey];
+  return item.label;
+}
+
+function menuCurrent(
+  item: PageEntry | RouteEntry,
+  page: Page,
+  route?: DeskRoute,
+) {
+  if (item.kind === "page") return !route && page === item.page;
+  return route === item.href;
+}
 
 export function WorkspaceFrame({
   c,
@@ -46,6 +84,9 @@ export function WorkspaceFrame({
   onCreate,
   onLogout,
   onRefresh,
+  title,
+  lede,
+  route,
   children,
 }: {
   c: Copy;
@@ -63,8 +104,13 @@ export function WorkspaceFrame({
   onCreate: () => void;
   onLogout: () => void;
   onRefresh: () => void;
+  title?: string;
+  lede?: string;
+  route?: DeskRoute;
   children: ReactNode;
 }) {
+  const heading = title ?? (page === "overview" ? c.title : c[page]);
+  const description = lede ?? c.subtitle;
   return (
     <div className="shell">
       <aside>
@@ -76,21 +122,38 @@ export function WorkspaceFrame({
           </strong>
         </div>
         <nav>
-          {navigation.map(([key, Icon]) => (
-            <button
-              key={key}
-              className={page === key ? "active" : ""}
-              onClick={() => onNav(key)}
-            >
-              <Icon size={17} />
-              {c[key]}
-            </button>
-          ))}
-          <a href="/mercado">Mercado</a>
-          <a href="/laboratorio">Laboratório</a>
-          <a href="/memoria">Memória</a>
-          <a href="/aprovacao">Aprovação</a>
-          <a href="/operacao">Operação</a>
+          {menu.map((item) => {
+            const Icon = item.icon;
+            const current = menuCurrent(item, page, route);
+            const label = menuLabel(item, c);
+            const className = current ? "active" : undefined;
+            const ariaCurrent = current ? "page" : undefined;
+            if (item.kind === "route") {
+              return (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  className={className}
+                  aria-current={ariaCurrent}
+                >
+                  <Icon size={17} />
+                  {label}
+                </a>
+              );
+            }
+            return (
+              <button
+                key={item.page}
+                type="button"
+                className={className}
+                aria-current={ariaCurrent}
+                onClick={() => onNav(item.page)}
+              >
+                <Icon size={17} />
+                {label}
+              </button>
+            );
+          })}
         </nav>
         <div className="sidebar-foot">
           <p>{c.readonly}</p>
@@ -102,7 +165,7 @@ export function WorkspaceFrame({
       </aside>
       <main>
         <header>
-          <small>Workspace / {c[page]}</small>
+          <small>Workspace / {title ?? c[page]}</small>
           <div className="header-actions">
             <span className="badge">{c.simulation}</span>
             {theme}
@@ -112,10 +175,10 @@ export function WorkspaceFrame({
         <div className="content">
           <div className="heading">
             <div>
-              <h1>{page === "overview" ? c.title : c[page]}</h1>
-              <p>{c.subtitle}</p>
+              <h1>{heading}</h1>
+              <p>{description}</p>
             </div>
-            {["overview", "agents"].includes(page) && (
+            {!route && ["overview", "agents"].includes(page) ? (
               <Button
                 primary
                 disabled={busy || !verified || killed}
@@ -124,7 +187,7 @@ export function WorkspaceFrame({
                 <Plus size={15} />
                 {c.newAgent}
               </Button>
-            )}
+            ) : null}
           </div>
           <div className="notice">
             <ShieldCheck size={18} />

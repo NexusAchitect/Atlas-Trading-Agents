@@ -12,6 +12,8 @@ export type Order = components["schemas"]["OrderRow"];
 export type Position = components["schemas"]["PositionRow"];
 export type Dashboard = components["schemas"]["DashboardView"];
 export type Profile = components["schemas"]["ProfileView"];
+/** Response of `GET /profile/questionnaire` and `POST /profile/questionnaire`. */
+export type QuestionnaireResult = components["schemas"]["QuestionnaireView"];
 export type Broker = components["schemas"]["BrokerRow"];
 export type Audit = components["schemas"]["AuditView"];
 export type Approval = components["schemas"]["ApprovalView"];

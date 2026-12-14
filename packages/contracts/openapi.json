@@ -522,6 +522,74 @@
         }
       }
     },
+    "/api/profile/questionnaire": {
+      "get": {
+        "tags": [
+          "Profile"
+        ],
+        "summary": "Get Questionnaire",
+        "operationId": "get_questionnaire_api_profile_questionnaire_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/QuestionnaireView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Questionnaire Api Profile Questionnaire Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Profile"
+        ],
+        "summary": "Post Questionnaire",
+        "operationId": "post_questionnaire_api_profile_questionnaire_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionnaireInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents": {
       "get": {
         "tags": [
@@ -2956,6 +3024,25 @@
         ],
         "title": "ExperimentView"
       },
+      "FiredView": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "FiredView"
+      },
       "FlattenInput": {
         "properties": {
           "confirm": {
@@ -3023,6 +3110,30 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "IllustrationView": {
+        "properties": {
+          "instrument": {
+            "type": "string",
+            "title": "Instrument"
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "compativel",
+              "analise",
+              "incompativel"
+            ],
+            "title": "Fit"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "instrument",
+          "fit"
+        ],
+        "title": "IllustrationView"
       },
       "IngestInput": {
         "properties": {
@@ -4155,6 +4266,96 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ProposeInput"
+      },
+      "QuestionnaireInput": {
+        "properties": {
+          "answers": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "A",
+                "B",
+                "C",
+                "D",
+                "E"
+              ]
+            },
+            "type": "object",
+            "maxProperties": 15,
+            "minProperties": 15,
+            "title": "Answers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "answers"
+        ],
+        "title": "QuestionnaireInput"
+      },
+      "QuestionnaireView": {
+        "properties": {
+          "score": {
+            "type": "integer",
+            "title": "Score"
+          },
+          "raw_profile": {
+            "type": "string",
+            "title": "Raw Profile"
+          },
+          "final_profile": {
+            "type": "string",
+            "title": "Final Profile"
+          },
+          "raw_text": {
+            "type": "string",
+            "title": "Raw Text"
+          },
+          "final_text": {
+            "type": "string",
+            "title": "Final Text"
+          },
+          "locks": {
+            "items": {
+              "$ref": "#/components/schemas/FiredView"
+            },
+            "type": "array",
+            "title": "Locks"
+          },
+          "contradictions": {
+            "items": {
+              "$ref": "#/components/schemas/FiredView"
+            },
+            "type": "array",
+            "title": "Contradictions"
+          },
+          "illustrative": {
+            "items": {
+              "$ref": "#/components/schemas/IllustrationView"
+            },
+            "type": "array",
+            "title": "Illustrative"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Completed At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "score",
+          "raw_profile",
+          "final_profile",
+          "raw_text",
+          "final_text",
+          "locks",
+          "contradictions",
+          "illustrative",
+          "completed_at"
+        ],
+        "title": "QuestionnaireView"
       },
       "ReconciliationView": {
         "properties": {
